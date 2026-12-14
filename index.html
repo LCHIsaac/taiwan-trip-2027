@@ -84,7 +84,6 @@ a{color:var(--accent2);text-decoration:none}a:active{opacity:.85}
 </style>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 </head>
 <body>
 <a class="skip" href="#itinerary">跳至每日行程</a>
@@ -457,90 +456,50 @@ function bindExpense() {
   }
   // ===== 影單 =====
 
-    // ===== OCR 認單 =====
-    let ocrReady = false;
+    // ===== AI 認單（OpenRouter vision API 經 Apps Script 後端） =====
     let ocrLoading = false;
-    
-    function initOCR() {
-      if (typeof Tesseract === 'undefined') { setTimeout(initOCR, 500); return; }
-      ocrReady = true;
-    }
-    
-    function runOCR(imageDataUrl, callback) {
-      if (!ocrReady || ocrLoading) { callback('OCR 未準備好'); return; }
+
+    function runAIReceipt(imageDataUrl, callback) {
+      if (ocrLoading) return;
       ocrLoading = true;
-      receiptStatus.textContent = '🔍 OCR 辨識中…';
-      Tesseract.recognize(imageDataUrl, 'chi_tra+eng', {
-        logger: (m) => {
-          if (m.status === 'recognizing text') receiptStatus.textContent = '🔍 OCR ' + Math.round(m.progress * 100) + '%';
+      receiptStatus.textContent = '🤖 AI 分析中…（約 3-5 秒）';
+      fetch(API_URL, { method: 'POST', body: JSON.stringify({
+        action: 'analyzeReceipt', base64: imageDataUrl
+      })})
+      .then(r => r.json())
+      .then(d => {
+        ocrLoading = false;
+        if (d.ok && d.result && d.result.parsed) {
+          callback(null, d.result);
+        } else {
+          const err = (d.result && d.result.error) || d.error || '分析失敗';
+          callback(err);
         }
-      }).then(({ data: { text } }) => {
+      })
+      .catch(err => {
         ocrLoading = false;
-        receiptStatus.textContent = 'OCR 完成！';
-        const parsed = parseReceiptText(text);
-        callback(null, parsed);
-      }).catch((err) => {
-        ocrLoading = false;
-        receiptStatus.textContent = 'OCR 失敗';
-        callback(err.message);
+        callback('網絡錯誤: ' + err.message);
       });
     }
-    
-    function parseReceiptText(text) {
-      // Try to find total amount
-      const lines = text.split(/[\n\r]+/).filter(l => l.trim());
-      let total = 0;
-      let items = [];
-      let foundTotal = false;
-      
-      // Look for common total patterns in Chinese receipts
-      const totalPatterns = [
-        /(?:合計|總計|TOTAL|總金額|應收|實收|付款|金額)\s*[:：]?\s*[$NT＄]*\s*([\d,]+)\s*$/im,
-        /[$NT＄]\s*([\d,]+)\s*$/m,
-        /(?:TOTAL|total)\s*[:：]?\s*[$]?\s*([\d,]+)/i,
-      ];
-      
-      for (const pat of totalPatterns) {
-        const m = text.match(pat);
-        if (m) { total = parseInt(m[1].replace(/[,，]/g, '')); foundTotal = true; break; }
-      }
-      
-      // If no total found, pick the largest number
-      if (!foundTotal) {
-        const allNums = text.match(/\d{2,6}/g) || [];
-        const nums = allNums.map(n => parseInt(n)).filter(n => n > 10 && n < 100000);
-        if (nums.length) total = Math.max(...nums);
-      }
-      
-      // Try to find item descriptions
-      const itemLines = lines.filter(l => /\d+/.test(l) && !/合計|總計|TOTAL|應收|實收|付款|找零/i.test(l));
-      items = itemLines.slice(0, 5).map(l => l.replace(/[\d,.\s]+$/g, '').trim()).filter(l => l.length > 1);
-      
-      return { total, items, rawText: text };
-    }
-    
-    // Auto-fill form after OCR
-    function applyOCRResult(parsed) {
-      if (parsed.total > 0) {
-        document.getElementById('exp-amount').value = parsed.total;
-        const hkd = Math.round(parsed.total * EXCHANGE_RATE);
+
+    // 用 AI 結果自動填表 + TWD→HKD
+    function applyAIResult(r) {
+      const items = r.items || [];
+      const total = r.total || 0;
+      let msg = '✅ AI 認到 ' + items.length + ' 個項目';
+      if (total > 0) {
+        document.getElementById('exp-amount').value = total;
+        const hkd = Math.round(total * EXCHANGE_RATE);
         document.getElementById('hkd-result').textContent = hkd;
-        receiptStatus.textContent = 'OCR 認到金額：NT$' + parsed.total + ' ≈ HK$' + hkd;
+        msg += '｜總數 NT$' + total + ' ≈ HK$' + hkd;
       }
-      if (parsed.items.length > 0) {
-        document.getElementById('exp-desc').value = parsed.items.join('、');
-        receiptStatus.textContent += ' | 項目：' + parsed.items.slice(0, 3).join('、');
+      if (items.length) {
+        document.getElementById('exp-desc').value = items.map(i => i.name + (i.price ? ' $' + i.price : '')).join('、');
       }
+      receiptStatus.textContent = msg;
     }
 
-  let receiptBase64 = null;
-  const fileInput = document.getElementById('receipt-file');
-  const receiptBtn = document.getElementById('receipt-btn');
-  const receiptPreview = document.getElementById('receipt-preview');
-  const receiptStatus = document.getElementById('receipt-status');
-  if (receiptBtn && fileInput) {
-    receiptBtn.addEventListener('click', () => fileInput.click());
-    fileInput.addEventListener('change', (e) => {
+fileInput.addEventListener('change', (e) => {
       const file = e.target.files[0];
       if (!file) return;
       receiptStatus.textContent = '處理中…';
@@ -557,12 +516,10 @@ function bindExpense() {
           receiptBase64 = canvas.toDataURL('image/jpeg', 0.6);
           receiptPreview.src = receiptBase64;
           receiptPreview.style.display = '';
-          receiptStatus.textContent = '已選相，OCR 辨識中…';
-          // Run OCR
-          initOCR();
-          runOCR(receiptBase64, (err, parsed) => {
-            if (err) { receiptStatus.textContent = 'OCR 失敗：' + err + ' （可手動填金額）'; return; }
-            if (parsed) applyOCRResult(parsed);
+          // 呼叫 AI 分析自動填表
+          runAIReceipt(receiptBase64, (err, r) => {
+            if (err) { receiptStatus.textContent = '⚠️ ' + err + ' （可手動填寫）'; return; }
+            applyAIResult(r);
           });
         };
         img.src = ev.target.result;
@@ -911,7 +868,6 @@ function bindNav() {
   fetchWeather();
   highlightNextStop();
   initRouteMaps();
-  initOCR();
 
   // 分頁：綁定導覽 + 初始頁
   bindNav();
