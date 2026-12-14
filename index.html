@@ -231,47 +231,210 @@ a{color:var(--accent2);text-decoration:none}a:active{opacity:.85}
 })();
 </script>
 <script>
-/* ===== 台灣之旅 2027 升級 ===== */
+/* ===== 台灣之旅 2027 升級 v10 ===== */
 /**
- * 前端整合 — 貼入 index.html 嘅 <body> 尾（</body> 前）
- * 3 個功能：夾錢紀錄 / 行程提示 / 即時位置分享
+ * 比次機會｜台灣之旅 2027 — frontend v10
+ * 復古旅遊日誌風（淺色 + 手繪線條）+ 3D 相片引擎 + 五頁分離 router
  */
 
 const API_URL = 'https://script.google.com/macros/s/AKfycbxiNXwUmww04tKahsKlrJOKWCz0dxEuVza_3mwEMmuup01ulvTAOpHUxqa8ucyY5WLM9A/exec';
-
-// 固定成員名單
 const MEMBERS = ['Thomas', 'Edwin', 'Matthew', 'Nok', 'Isaac'];
-
-
 const EXCHANGE_RATE = 0.25; // 1 TWD ≈ 0.25 HKD
 
+/* ============ 復古日誌主題 ============ */
+const THEME_CSS = `
+@import url('https://fonts.googleapis.com/css2?family=Caveat:wght@400;700&family=LXGW+WenKai:wght@400;700&display=swap');
+
+:root{
+  --bg:#f6efdf;
+  --card:#fbf6e9;
+  --card2:#f1e8d3;
+  --line:#c9b896;
+  --text:#3f3527;
+  --muted:#8a7a5f;
+  --accent:#c65f3a;
+  --accent2:#c99a2e;
+  --ok:#5d8a5f;
+  --transit:#4f7ca0;
+  --stay:#8a76b6;
+  --sight:#c06a8b;
+  --food:#c99a2e;
+  --radius:10px 18px 8px 16px/16px 8px 20px 10px;
+  --font:"LXGW WenKai","Caveat","PingFang TC","Noto Sans TC",sans-serif;
+}
+html{scroll-behavior:smooth}
+body{
+  background-color:var(--bg);
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.42 0 0 0 0 0.36 0 0 0 0 0.25 0 0 0 0.05 0'/></filter><rect width='140' height='140' filter='url(%23n)'/></svg>");
+  color:var(--text);
+  font-family:var(--font);
+}
+main{padding-bottom:calc(var(--safe-b,0px) + 92px)}
+
+/* ===== 分頁容器（每頁獨立） ===== */
+.page{display:none}
+.page.active{display:block;animation:pageIn .45s cubic-bezier(.22,.68,.35,1) both}
+@keyframes pageIn{from{opacity:0;transform:translateY(14px) rotate(.3deg)}to{opacity:1;transform:none}}
+
+/* ===== 手繪卡片 ===== */
+.section-head h2,.hero h1{font-family:"LXGW WenKai",var(--font);transform:rotate(-1.2deg);text-decoration:underline wavy var(--accent) 2px;text-underline-offset:8px}
+.section-head .eyebrow,.hero .eyebrow{color:var(--accent);letter-spacing:2px;font-weight:700}
+.exp-form,.loc-box,.exp-item,.loc-item,.wxh,.wxd{
+  background:var(--card);
+  border:2px dashed var(--line);
+  border-radius:var(--radius);
+  box-shadow:3px 4px 0 rgba(63,53,39,.10);
+}
+.exp-item:nth-child(even),.loc-item:nth-child(even){transform:rotate(.35deg)}
+.exp-item:nth-child(odd),.loc-item:nth-child(odd){transform:rotate(-.3deg)}
+.place-card,.stop,.day-tab{
+  border:1.5px dashed var(--line)!important;
+  border-radius:var(--radius)!important;
+  background:var(--card)!important;
+  box-shadow:3px 4px 0 rgba(63,53,39,.10);
+}
+input,select,textarea{
+  border:1.5px dashed var(--line)!important;
+  background:#fffdf4!important;
+  border-radius:10px 6px 12px 8px/8px 12px 6px 10px!important;
+  color:var(--text)!important;
+  font-family:var(--font)!important;
+}
+.btn{
+  border:2px dashed var(--line)!important;
+  border-radius:18px 8px 18px 8px/8px 18px 8px 18px!important;
+  background:var(--card)!important;
+  color:var(--text)!important;
+  font-family:"Caveat","LXGW WenKai",var(--font)!important;
+  font-size:17px!important;
+  font-weight:700!important;
+  letter-spacing:.5px;
+  box-shadow:2px 3px 0 rgba(63,53,39,.14);
+  transition:transform .12s ease,box-shadow .12s ease;
+}
+.btn:active{transform:translate(1px,2px) rotate(-.5deg);box-shadow:0 0 0 rgba(63,53,39,.14)}
+.btn.primary{background:var(--accent)!important;border-color:#a04a28!important;color:#fdf6e8!important}
+.btn-del{background:#f3ddd3!important;border-color:#b98a76!important;color:#8c3d24!important}
+
+/* ===== 底部導覽（手帳標籤風） ===== */
+.bottom-nav{
+  background:rgba(251,246,234,.94);
+  backdrop-filter:blur(8px);
+  border-top:2px dashed var(--line);
+  box-shadow:0 -4px 14px rgba(63,53,39,.08);
+}
+.bottom-nav a{
+  background:transparent!important;
+  border:2px dashed transparent!important;
+  color:var(--muted)!important;
+  font-family:"Caveat","LXGW WenKai",var(--font);
+  font-size:15px!important;
+  gap:2px;
+  transition:transform .15s ease;
+}
+.bottom-nav a .ni{font-size:18px;transform:rotate(-8deg);display:inline-block}
+.bottom-nav a.active{
+  background:var(--accent)!important;
+  border-color:var(--accent)!important;
+  color:#fdf6e8!important;
+  border-radius:14px 6px 14px 6px/6px 14px 6px 14px!important;
+  transform:rotate(-1.5deg) translateY(-3px);
+  box-shadow:3px 4px 0 rgba(63,53,39,.18);
+}
+.bottom-nav a.active .ni{transform:rotate(6deg)}
+
+/* ===== 路線地圖 ===== */
+.route-map{border:2px dashed var(--line)!important;border-radius:14px 6px 16px 8px/8px 16px 6px 14px!important;filter:sepia(.32) saturate(1.05) contrast(.96);box-shadow:3px 4px 0 rgba(63,53,39,.12)}
+
+/* ===== 3D 相片引擎 ===== */
+.photo3d{perspective:900px}
+.photo3d img{
+  border:0!important;
+  border-radius:12px 22px 10px 18px/18px 10px 24px 12px!important;
+  box-shadow:0 24px 38px -22px rgba(63,53,39,.45)!important;
+  transform-style:preserve-3d;
+  transition:transform .25s ease,opacity .8s ease,filter .4s ease;
+  filter:sepia(.06) contrast(1.02) saturate(.98);
+  will-change:transform;
+}
+.photo3d{
+  opacity:0;
+  transform:perspective(800px) rotateX(4deg) rotateY(-16deg) translateY(26px) scale(.94) rotateZ(var(--scrot,0deg));
+  transition:transform .55s cubic-bezier(.22,.68,.34,1),opacity .6s ease;
+}
+.photo3d.inview{opacity:1}
+.photo3d figcaption,.visual-caption{background:none!important;border:none!important;padding:6px 2px 0!important;font-family:"Caveat","LXGW WenKai",var(--font);font-size:17px;color:#7a6a4f;transform:rotate(-.8deg)}
+
+/* ===== 天氣手繪調整 ===== */
+.wxd.active{background:var(--accent2)!important;border-color:#a97e1d!important;color:#fdf6e8}
+.wxh.now{background:rgba(79,124,160,.12);border:1.5px dashed #4f7ca0}
+.wxc-temp{font-family:"Caveat","LXGW WenKai",var(--font);font-weight:700;letter-spacing:-1px}
+
+/* ===== 其他微調 ===== */
+.strip{border-top:2px dashed var(--line);border-bottom:2px dashed var(--line);background:var(--card2)}
+.stop.next{box-shadow:0 0 0 2px var(--ok)}
+.footer-copy,.credit{color:var(--muted)}
+kbd{background:var(--card2);border:1px dashed var(--line);border-radius:6px;padding:1px 6px}
+`;
+
+/* ============ 分頁路由（五頁全分離） ============ */
+const PAGES = ['itinerary', 'places', 'expenses', 'locations', 'weather'];
+let currentPage = 'itinerary';
+
+function showPage(key) {
+  if (PAGES.indexOf(key) === -1) return;
+  currentPage = key;
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  const target = document.getElementById('page-' + key);
+  if (target) target.classList.add('active');
+  document.querySelectorAll('.bottom-nav [data-target]').forEach(a => {
+    a.classList.toggle('active', a.dataset.target === key);
+  });
+  // 進入頁面時做 lazy refresh
+  if (key === 'expenses') renderExpenses();
+  if (key === 'locations') renderLocations();
+  if (key === 'weather') fetchWeather();
+  if (key === 'itinerary') {
+    const tab = document.querySelector('.day-tab.active');
+    if (tab) setTimeout(() => resizeMap(parseInt(tab.dataset.day || '0') || 0), 120);
+  }
+  window.scrollTo(0, 0);
+}
+
+function bindNav() {
+  document.querySelectorAll('.bottom-nav [data-target]').forEach(a => {
+    a.addEventListener('click', (e) => {
+      e.preventDefault();
+      showPage(a.dataset.target);
+      if (window.history && history.replaceState) {
+        try { history.replaceState(null, '', '#' + a.dataset.target); } catch (err) { /* file:// 環境忽略 */ }
+      }
+    });
+  });
+  window.addEventListener('hashchange', () => {
+    const k = (location.hash || '').replace('#', '');
+    if (PAGES.indexOf(k) !== -1 && k !== currentPage) showPage(k);
+  });
+}
+
+/* ============ 路線地圖 ============ */
 const DAY_COORDINATES = [
-  [ // Day 0 - 落地台北
-    { name: '昌吉街 Airbnb', lat: 25.066, lng: 121.514 },
+  [ { name: '昌吉街 Airbnb', lat: 25.066, lng: 121.514 },
     { name: '迪化街', lat: 25.058, lng: 121.509 },
-    { name: '果然匯 新光站前', lat: 25.046, lng: 121.516 },
-  ],
-  [ // Day 1 - 西門逛吃
-    { name: '忻鮨壽司', lat: 25.043, lng: 121.509 },
+    { name: '果然匯 新光站前', lat: 25.046, lng: 121.516 } ],
+  [ { name: '忻鮨壽司', lat: 25.043, lng: 121.509 },
     { name: '漫坑 武昌街', lat: 25.045, lng: 121.507 },
     { name: '小杜麵館', lat: 25.043, lng: 121.508 },
-    { name: '延三夜市', lat: 25.065, lng: 121.512 },
-  ],
-  [ // Day 2 - 山線三站
-    { name: '猴硐貓村', lat: 25.086, lng: 121.825 },
+    { name: '延三夜市', lat: 25.065, lng: 121.512 } ],
+  [ { name: '猴硐貓村', lat: 25.086, lng: 121.825 },
     { name: '十分老街', lat: 25.044, lng: 121.767 },
     { name: '九份老街', lat: 25.108, lng: 121.843 },
-    { name: '[tei] by Obond', lat: 25.038, lng: 121.556 },
-  ],
-  [ // Day 3 - 北投泡湯
-    { name: '鼎泰豐南西店', lat: 25.053, lng: 121.522 },
+    { name: '[tei] by Obond', lat: 25.038, lng: 121.556 } ],
+  [ { name: '鼎泰豐南西店', lat: 25.053, lng: 121.522 },
     { name: '新北投車站', lat: 25.136, lng: 121.503 },
     { name: '南豐天玥泉', lat: 25.136, lng: 121.505 },
-    { name: '瀧乃湯', lat: 25.137, lng: 121.506 },
-  ],
-  [ // Day 4 - 吃完再回家
-    { name: '西門町', lat: 25.044, lng: 121.506 },
-  ],
+    { name: '瀧乃湯', lat: 25.137, lng: 121.506 } ],
+  [ { name: '西門町', lat: 25.044, lng: 121.506 } ]
 ];
 
 let dayMaps = [];
@@ -282,27 +445,27 @@ function initRouteMaps() {
   if (typeof L === 'undefined') { setTimeout(initRouteMaps, 500); return; }
   document.querySelectorAll('.day-panel').forEach((panel, di) => {
     const hero = panel.querySelector('.day-hero');
-    if (!hero) return;
+    if (!hero || panel.querySelector('.route-map')) return;
     const mapDiv = document.createElement('div');
+    mapDiv.className = 'route-map';
     mapDiv.id = 'route-map-' + di;
-    mapDiv.style.cssText = 'height:260px;border-radius:14px;overflow:hidden;margin-bottom:14px';
-    hero.parentNode.insertBefore(mapDiv, hero.nextSibling);
+    mapDiv.style.cssText = 'height:250px;margin:2px 0 14px;overflow:hidden';
+    panel.insertBefore(mapDiv, hero.nextSibling);
   });
   setTimeout(() => {
     DAY_COORDINATES.forEach((stops, di) => {
       const el = document.getElementById('route-map-' + di);
-      if (!el || !stops.length) return;
-      const m = L.map('route-map-' + di, { zoomControl: true }).setView([stops[0].lat, stops[0].lng], 14);
+      if (!el || !stops.length || el._map) { dayMaps[di] = el && el._map; return; }
+      const m = L.map(el, { zoomControl: true }).setView([stops[0].lat, stops[0].lng], 14);
       L.tileLayer(MAP_TILE, { attribution: MAP_ATTR, maxZoom: 19 }).addTo(m);
-      // Markers
       stops.forEach((s, i) => {
-        L.marker([s.lat, s.lng])
-          .addTo(m)
-          .bindPopup('<b>' + (i+1) + '. ' + s.name + '</b>');
+        L.circleMarker([s.lat, s.lng], {
+          radius: 11, color: '#fffdf4', weight: 2, fillColor: '#c65f3a', fillOpacity: 1
+        }).addTo(m).bindPopup('<b>' + (i + 1) + '. ' + s.name + '</b>');
       });
-      // Polyline
       if (stops.length > 1) {
-        L.polyline(stops.map(s => [s.lat, s.lng]), { color: '#FF4D8D', weight: 3, opacity: 0.8 }).addTo(m);
+        L.polyline(stops.map(s => [s.lat, s.lng]),
+          { color: '#c65f3a', weight: 3, opacity: 0.75, dashArray: '2 8' }).addTo(m);
       }
       dayMaps[di] = m;
     });
@@ -310,13 +473,92 @@ function initRouteMaps() {
 }
 
 function resizeMap(dayIndex) {
-  if (dayMaps[dayIndex]) {
-    setTimeout(() => dayMaps[dayIndex].invalidateSize(), 100);
-  }
+  if (dayMaps[dayIndex]) setTimeout(() => dayMaps[dayIndex].invalidateSize(), 100);
 }
 
+/* ============ 3D 相片引擎 ============ */
+function initPhotoFX() {
+  const figures = document.querySelectorAll('.day-hero, .crew-wrap, .places figure, .hero figure');
+  const targets = [];
+  figures.forEach((fig, i) => {
+    const img = fig.querySelector('img');
+    if (!img) return;
+    fig.classList.add('photo3d');
+    const rot = (i % 3 - 1) * 1.1; // 散開自然角度
+    fig.style.setProperty('--scrot', rot + 'deg');
+    targets.push({ fig, img });
+  });
 
-/* ========== 1. 夾錢紀錄 ========== */
+  // 捲動反應：視差旋轉 + 縮放 + 升起（同步執行，唔靠 rAF，隱藏 tab 都 work）
+  let lastRun = 0;
+  function onScroll(force) {
+    const now = Date.now();
+    if (!force && now - lastRun < 30) return; // 節流 30ms
+    lastRun = now;
+    const vh = window.innerHeight;
+    targets.forEach(t => {
+      const r = t.fig.getBoundingClientRect();
+      const mid0 = r.top + r.height / 2 - vh / 2;
+      const k = Math.max(-1, Math.min(1, mid0 / (vh * 0.75)));
+      if (r.bottom > -80 && r.top < vh + 80) {
+        t.fig.classList.add('inview');
+        t.fig.style.transform = 'perspective(800px) rotateX(' + (-k * 5).toFixed(2) +
+          'deg) rotateY(' + (k * 7).toFixed(2) + 'deg) translateY(' + (-k * 12).toFixed(1) +
+          'px) scale(' + (1 - Math.abs(k) * 0.05).toFixed(3) + ') rotateZ(' +
+          (parseFloat(t.fig.style.getPropertyValue('--scrot')) - k * 4).toFixed(2) + 'deg)';
+      }
+    });
+  }
+  window.addEventListener('scroll', () => onScroll(false), { passive: true });
+  window.addEventListener('touchmove', () => onScroll(false), { passive: true });
+  setInterval(() => onScroll(true), 1500); // 保險：定時同步（手機捲動期間同時觸發 scroll/touchmove）
+  onScroll(true); // 立即跑一次
+
+  // 滑鼠 3D tilt（desktop）
+  targets.forEach(t => {
+    t.fig.addEventListener('pointermove', (e) => {
+      if (e.pointerType !== 'mouse') return;
+      const r = t.fig.getBoundingClientRect();
+      const dx = (e.clientX - r.left) / r.width - 0.5;
+      const dy = (e.clientY - r.top) / r.height - 0.5;
+      t.img.style.transform = 'rotateX(' + (-dy * 15).toFixed(2) + 'deg) rotateY(' + (dx * 17).toFixed(2) + 'deg) scale(1.04)';
+      t.img.style.filter = 'sepia(0) contrast(1.05) brightness(1.03)';
+    });
+    t.fig.addEventListener('pointerleave', () => {
+      t.img.style.transform = '';
+      t.img.style.filter = '';
+    });
+  });
+
+  // 手機陀螺儀傾斜
+  if (window.DeviceOrientationEvent) {
+    let lastG = 999;
+    window.addEventListener('deviceorientation', (e) => {
+      const g = e.gamma, b = e.beta;
+      if (g === null || b === null) return;
+      if (Math.abs(g - lastG) < 1.2) return;
+      lastG = g;
+      if (document.hidden) return;
+      targets.forEach(t => {
+        if (t.fig.dataset.hovering === '1') return;
+        t.img.style.transform = 'rotateX(' + Math.max(-9, Math.min(9, (b - 52) / 4)).toFixed(2) +
+          'deg) rotateY(' + Math.max(-11, Math.min(11, g / 4)).toFixed(2) + 'deg) scale(1.02)';
+      });
+    });
+    targets.forEach(t => {
+      t.fig.addEventListener('pointerenter', () => { t.fig.dataset.hovering = '1'; });
+      t.fig.addEventListener('pointerleave', () => { t.fig.dataset.hovering = '0'; t.img.style.transform = ''; });
+    });
+  }
+
+  window.dispatchEvent(new Event('scroll'));
+}
+
+function fxSafeInit() {
+  try { initPhotoFX(); } catch (err) { /* 影相 FX 失敗唔影響其他功能 */ }
+}
+
+/* ============ 1. 夾錢紀錄 ============ */
 const EXPENSE_HTML = `
 <section class="section wrap" id="expenses">
   <div class="section-head">
@@ -329,8 +571,8 @@ const EXPENSE_HTML = `
       <option value="">— 揀一個 —</option>
       ${MEMBERS.map(m => `<option value="${m}">${m}</option>`).join('')}
     </select>
-    <label for="exp-amount">金額</label>
-    <input id="exp-amount" type="number" placeholder="例：300">
+    <label for="exp-amount">金額（台幣）</label>
+    <input id="exp-amount" type="number" placeholder="例：300" inputmode="numeric">
     <label for="exp-desc">買咗咩</label>
     <input id="exp-desc" placeholder="例：九份芋圓">
     <label>邊幾個分（可多選）</label>
@@ -340,22 +582,23 @@ const EXPENSE_HTML = `
           <input type="checkbox" value="${m}" data-member> ${m}
         </label>`).join('')}
     </div>
-    
-<br>
-<label>TWD → HKD 匯率轉換</label>
-<div style="display:flex;gap:8px;align-items:center">
-  <input id="twd-amount" type="number" placeholder="台幣金額" style="flex:1">
-  <span style="font-weight:700;color:var(--accent2)">= HK$<span id="hkd-result">0</span></span>
-</div>
-<small style="color:var(--muted);font-size:11px">匯率 1 TWD ≈ ' + String(EXCHANGE_RATE) + ' HKD</small>
-
-<label style="margin-top:8px">📸 影低張單</label>
-<div style="display:flex;gap:8px;align-items:center">
-  <input id="receipt-file" type="file" accept="image/*" capture="environment" style="position:absolute;opacity:0;width:1px;height:1px;overflow:hidden">
-  <button id="receipt-btn" class="btn" style="flex:1">📸 影單 / 揀相</button>
-  <img id="receipt-preview" style="width:60px;height:60px;border-radius:10px;object-fit:cover;display:none;border:1px solid var(--line)">
-</div>
-<span id="receipt-status" style="font-size:11px;color:var(--muted)"></span>
+    <div class="twd-box">
+      <label>TWD → HKD 匯率轉換</label>
+      <div style="display:flex;gap:8px;align-items:center">
+        <input id="twd-amount" type="number" placeholder="台幣金額" inputmode="numeric" style="flex:1">
+        <span style="font-weight:700;color:var(--accent);font-size:18px">= HK$<span id="hkd-result">0</span></span>
+      </div>
+      <small style="color:var(--muted)">匯率 1 TWD ≈ ${EXCHANGE_RATE} HKD（可改 EXCHANGE_RATE）</small>
+    </div>
+    <label style="margin-top:8px">📸 影低張單（AI 自動認項目）</label>
+    <div style="display:flex;gap:8px;align-items:center">
+      <input id="receipt-file" type="file" accept="image/*" capture="environment"
+        style="position:absolute;opacity:0;width:1px;height:1px;overflow:hidden">
+      <button id="receipt-btn" class="btn" style="flex:1">📸 影單 / 揀相</button>
+      <img id="receipt-preview" alt="單據預覽"
+        style="width:64px;height:64px;border-radius:10px 20px 8px 16px/16px 8px 22px 10px;object-fit:cover;display:none;box-shadow:2px 3px 0 rgba(63,53,39,.2)">
+    </div>
+    <span id="receipt-status" style="font-size:12px;color:var(--muted)"></span>
     <button id="exp-submit" class="btn primary">記落去</button>
   </div>
   <div class="exp-list" id="exp-list"></div>
@@ -371,18 +614,18 @@ function renderExpenses() {
     .then(data => {
       if (!data.ok) { list.innerHTML = '<p style="color:var(--muted)">未連到後端</p>'; return; }
       const exps = data.expenses || [];
-      list.innerHTML = exps.map(e => `
+      list.innerHTML = exps.map((e, i) => `
         <div class="exp-item">
-          <strong>${e.desc || '—'}</strong>
-          <span>${e.payer} 代支 $${Number(e.amount).toFixed(0)} · ${e.date || ''}</span>
+          <strong style="font-size:17px">${e.desc || '—'}</strong>
+          <span>${e.payer} 代支 NT$${Number(e.amount).toFixed(0)}（≈HK$${Math.round(Number(e.amount) * EXCHANGE_RATE)}）· ${e.date || ''}</span>
           <em>分：${e.sharers || e.payer}</em>
           <button class="btn btn-del" data-exp-id="${e.id}">刪除</button>
         </div>`).join('') || '<p style="color:var(--muted)">仲未有紀錄，第一筆靠你！</p>';
-
       const s = (data.balances && data.balances.settle) || [];
-      settle.innerHTML = s.length ? ('<h3 style="margin:14px 0 6px">💸 結算</h3>' + s.map(x =>
-        `<p style="margin:2px 0"><strong>${x.from}</strong> → 還 <strong>${x.to}</strong> $${x.amount}</p>`
-      ).join('')) : '';
+      settle.innerHTML = s.length
+        ? ('<h3 style="margin:14px 0 6px;transform:rotate(-.8deg)">💸 結算</h3>' +
+           s.map(x => `<p style="margin:2px 0"><strong>${x.from}</strong> → 還 <strong>${x.to}</strong> HK$${Math.round(x.amount)}</p>`).join(''))
+        : '';
     })
     .catch(() => { list.innerHTML = '<p style="color:var(--muted)">連線失敗</p>'; });
 }
@@ -393,113 +636,70 @@ function deleteExpense(id) {
     .then(r => r.json())
     .then(d => {
       if (d.ok && d.result && d.result.deleted) renderExpenses();
-      else alert('刪除失敗：' + (d.error || (d.result && d.result.error) || '未知原因') + '\n\n（如果見到「未知 action: deleteExpense」，代表 Apps Script 未重新部署，請照 README 重新部署）');
+      else alert('刪除失敗：' + (d.error || (d.result && d.result.error) || '未知原因') +
+        '\n\n（如果見到「未知 action: deleteExpense」，代表 Apps Script 未重新部署）');
     })
     .catch(err => alert('刪除失敗：連線錯誤 ' + err.message));
 }
 
 function bindExpense() {
+  // —— 所有元素聲明（修 v9 bug：fileInput 未宣告） ——
   const btn = document.getElementById('exp-submit');
+  const fileInput = document.getElementById('receipt-file');
+  const receiptBtn = document.getElementById('receipt-btn');
+  const receiptPreview = document.getElementById('receipt-preview');
+  const receiptStatus = document.getElementById('receipt-status');
+  const expList = document.getElementById('exp-list');
+  let receiptBase64 = null;
+  let ocrLoading = false;
+
   if (!btn) return;
-  btn.addEventListener('click', () => {
-    const payer = document.getElementById('exp-payer').value;
-    const amount = parseFloat(document.getElementById('exp-amount').value);
-    const desc = document.getElementById('exp-desc').value.trim();
-    const sharers = Array.from(document.querySelectorAll('[data-member]:checked')).map(cb => cb.value);
 
-    if (!payer) { alert('請揀「邊個俾錢」'); return; }
-    if (!amount) { alert('請填金額'); return; }
-    if (!sharers.length) { alert('請揀至少一個「分錢」嘅人'); return; }
-
-    // If photo taken, upload it first
-    const doAddExpense = () => {
-      const body = { action: 'addExpense', payer, amount, desc, sharers };
-      fetch(API_URL, { method: 'POST', body: JSON.stringify(body) })
-        .then(r => r.json())
-        .then(d => {
-          if (d.ok) {
-            if (receiptBase64) {
-              // Upload receipt photo linked to expense
-              fetch(API_URL, { method: 'POST', body: JSON.stringify({
-                action: 'uploadReceipt',
-                base64: receiptBase64,
-                name: 'receipt-' + new Date().toISOString().slice(0,10),
-                expenseId: d.result.id
-              })}).then(r2 => r2.json()).then(d2 => {
-                if (d2.ok && d2.result && d2.result.url) {
-                  alert('已記帳 + 單已上傳！\n單據：' + d2.result.url);
-                }
-              }).catch(() => {});
-            }
-            renderExpenses();
-            document.getElementById('exp-amount').value = '';
-            document.getElementById('exp-desc').value = '';
-            document.querySelectorAll('[data-member]:checked').forEach(cb => cb.checked = false);
-            receiptBase64 = null;
-            document.getElementById('receipt-preview').style.display = 'none';
-            document.getElementById('receipt-status').textContent = '';
-          } else { alert(d.error || '失敗'); }
-        });
-    };
-    doAddExpense();
-  });
-
-  
-  // ===== TWD→HKD converter =====
+  // TWD → HKD 轉換
   const twdInput = document.getElementById('twd-amount');
   const hkdResult = document.getElementById('hkd-result');
   if (twdInput) {
     twdInput.addEventListener('input', () => {
-      const twd = parseFloat(twdInput.value) || 0;
-      hkdResult.textContent = Math.round(twd * EXCHANGE_RATE);
+      hkdResult.textContent = Math.round((parseFloat(twdInput.value) || 0) * EXCHANGE_RATE);
     });
   }
-  // ===== 影單 =====
 
-    // ===== AI 認單（OpenRouter vision API 經 Apps Script 後端） =====
-    let ocrLoading = false;
-
-    function runAIReceipt(imageDataUrl, callback) {
-      if (ocrLoading) return;
-      ocrLoading = true;
-      receiptStatus.textContent = '🤖 AI 分析中…（約 3-5 秒）';
-      fetch(API_URL, { method: 'POST', body: JSON.stringify({
-        action: 'analyzeReceipt', base64: imageDataUrl
-      })})
+  // AI 認單
+  function runAIReceipt(imageDataUrl, callback) {
+    if (ocrLoading) return;
+    ocrLoading = true;
+    receiptStatus.textContent = '🤖 AI 分析中…（約 3-5 秒）';
+    fetch(API_URL, { method: 'POST', body: JSON.stringify({ action: 'analyzeReceipt', base64: imageDataUrl }) })
       .then(r => r.json())
       .then(d => {
         ocrLoading = false;
-        if (d.ok && d.result && d.result.parsed) {
-          callback(null, d.result);
-        } else {
-          const err = (d.result && d.result.error) || d.error || '分析失敗';
-          callback(err);
-        }
+        if (d.ok && d.result && d.result.parsed) callback(null, d.result);
+        else callback((d.result && d.result.error) || d.error || '分析失敗');
       })
-      .catch(err => {
-        ocrLoading = false;
-        callback('網絡錯誤: ' + err.message);
-      });
-    }
+      .catch(err => { ocrLoading = false; callback('網絡錯誤: ' + err.message); });
+  }
 
-    // 用 AI 結果自動填表 + TWD→HKD
-    function applyAIResult(r) {
-      const items = r.items || [];
-      const total = r.total || 0;
-      let msg = '✅ AI 認到 ' + items.length + ' 個項目';
-      if (total > 0) {
-        document.getElementById('exp-amount').value = total;
-        const hkd = Math.round(total * EXCHANGE_RATE);
-        document.getElementById('hkd-result').textContent = hkd;
-        msg += '｜總數 NT$' + total + ' ≈ HK$' + hkd;
-      }
-      if (items.length) {
-        document.getElementById('exp-desc').value = items.map(i => i.name + (i.price ? ' $' + i.price : '')).join('、');
-      }
-      receiptStatus.textContent = msg;
+  function applyAIResult(r) {
+    const items = r.items || [];
+    const total = r.total || 0;
+    let msg = '✅ AI 認到 ' + items.length + ' 個項目';
+    if (total > 0) {
+      document.getElementById('exp-amount').value = total;
+      const hkd = Math.round(total * EXCHANGE_RATE);
+      hkdResult.textContent = hkd;
+      msg += '｜總數 NT$' + total + ' ≈ HK$' + hkd;
     }
+    if (items.length) {
+      document.getElementById('exp-desc').value =
+        items.map(i => i.name + (i.price ? ' $' + i.price : '')).join('、');
+    }
+    receiptStatus.textContent = msg;
+  }
 
-fileInput.addEventListener('change', (e) => {
+  // 影相 → 壓縮 → AI 分析
+  if (receiptBtn && fileInput) {
+    receiptBtn.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', (e) => {
       const file = e.target.files[0];
       if (!file) return;
       receiptStatus.textContent = '處理中…';
@@ -516,7 +716,6 @@ fileInput.addEventListener('change', (e) => {
           receiptBase64 = canvas.toDataURL('image/jpeg', 0.6);
           receiptPreview.src = receiptBase64;
           receiptPreview.style.display = '';
-          // 呼叫 AI 分析自動填表
           runAIReceipt(receiptBase64, (err, r) => {
             if (err) { receiptStatus.textContent = '⚠️ ' + err + ' （可手動填寫）'; return; }
             applyAIResult(r);
@@ -528,14 +727,58 @@ fileInput.addEventListener('change', (e) => {
     });
   }
 
-  document.getElementById('exp-list').addEventListener('click', (e) => {
+  // 記賬 + 上傳單據
+  btn.addEventListener('click', () => {
+    const payer = document.getElementById('exp-payer').value;
+    const amount = parseFloat(document.getElementById('exp-amount').value);
+    const desc = document.getElementById('exp-desc').value.trim();
+    const sharers = Array.from(document.querySelectorAll('[data-member]:checked')).map(cb => cb.value);
+    if (!payer) { alert('請揀「邊個俾錢」'); return; }
+    if (!amount) { alert('請填金額'); return; }
+    if (!sharers.length) { alert('請揀至少一個「分錢」嘅人'); return; }
 
-    const del = e.target.closest('.btn-del');
-    if (del) deleteExpense(del.dataset.expId);
+    const addBody = { action: 'addExpense', payer, amount, desc, sharers };
+    fetch(API_URL, { method: 'POST', body: JSON.stringify(addBody) })
+      .then(r => r.json())
+      .then(d => {
+        if (!d.ok) { alert(d.error || '失敗'); return; }
+        const after = () => {
+          renderExpenses();
+          document.getElementById('exp-amount').value = '';
+          document.getElementById('exp-desc').value = '';
+          document.querySelectorAll('[data-member]:checked').forEach(cb => cb.checked = false);
+          receiptBase64 = null;
+          receiptPreview.style.display = 'none';
+          receiptStatus.textContent = '';
+        };
+        if (receiptBase64 && d.result && d.result.id) {
+          fetch(API_URL, { method: 'POST', body: JSON.stringify({
+            action: 'uploadReceipt',
+            base64: receiptBase64,
+            name: 'receipt-' + new Date().toISOString().slice(0, 10),
+            expenseId: d.result.id
+          })})
+            .then(r2 => r2.json())
+            .then(d2 => {
+              if (d2.ok && d2.result && d2.result.url) alert('已記帳 + 單據已上傳！\n' + d2.result.url);
+              after();
+            })
+            .catch(after);
+        } else after();
+      })
+      .catch(err => alert('記帳失敗：' + err.message));
   });
+
+  // 刪除
+  if (expList) {
+    expList.addEventListener('click', (e) => {
+      const del = e.target.closest('.btn-del');
+      if (del) deleteExpense(del.dataset.expId);
+    });
+  }
 }
 
-/* ========== 2. 行程提示 ========== */
+/* ============ 2. 行程提示 ============ */
 function highlightNextStop() {
   const now = new Date();
   const nowMin = now.getHours() * 60 + now.getMinutes();
@@ -556,156 +799,12 @@ function highlightNextStop() {
 }
 setInterval(highlightNextStop, 60000);
 
-
-const WEATHER_HTML = `
-<section class="section" id="weather" style="padding:12px 0 8px">
-  <div class="wrap">
-    <div class="section-head">
-      <div><p class="eyebrow">TAIPEI</p><h2>即時天氣</h2></div>
-      <p>每小時預報，Apple 風格</p>
-    </div>
-  </div>
-  <div id="weather-content"><p style="color:var(--muted);text-align:center;padding:20px">加載中…</p></div>
-  <div style="text-align:center;margin-top:8px">
-    <small style="color:var(--muted)">Open-Meteo 免費 API</small>
-  </div>
-</section>`;
-
-const W_ICON = {
-  0:'☀️',1:'🌤️',2:'⛅',3:'☁️',45:'🌫️',48:'🌫️',
-  51:'🌦️',53:'🌦️',55:'🌧️',61:'🌧️',63:'🌧️',65:'🌧️',
-  71:'❄️',73:'❄️',75:'❄️',77:'🌨️',
-  80:'🌦️',81:'🌧️',82:'⛈️',85:'🌨️',86:'🌨️',95:'⛈️',96:'⛈️',99:'⛈️'
-};
-const W_LABEL = {
-  0:'晴',1:'晴時多雲',2:'多雲',3:'陰',45:'霧',48:'霧凇',
-  51:'毛毛雨',53:'毛毛雨',55:'大雨',61:'小雨',63:'中雨',65:'大雨',
-  71:'小雪',73:'中雪',75:'大雪',77:'雪霰',
-  80:'陣雨',81:'中陣雨',82:'大雷雨',85:'陣雪',86:'大陣雪',95:'雷雨',96:'冰雹雷雨',99:'大冰雹'
-};
-
-function fetchWeather() {
-  const lat = '25.04', lng = '121.51';
-  const url = 'https://api.open-meteo.com/v1/forecast?latitude='+lat+'&longitude='+lng+'&hourly=temperature_2m,weathercode,precipitation_probability,apparent_temperature&timezone=Asia/Taipei&forecast_days=2';
-  fetch(url).then(r => r.json()).then(data => {
-    const c = document.getElementById('weather-content');
-    if (!c) return;
-    const h = data.hourly;
-    const now = new Date();
-    
-    // Build hourly data: [{time, temp, code, rain%, feel}]
-    let hours = h.time.map((t,i) => ({
-      time: new Date(t + ':00'),
-      temp: Math.round(h.temperature_2m[i]),
-      feel: Math.round(h.apparent_temperature[i]),
-      code: h.weathercode[i],
-      rain: h.precipitation_probability[i]
-    }));
-    
-    // Current hour
-    const cur = hours.find(h => h.time.getHours() === now.getHours() && h.time.getDate() === now.getDate()) || hours[0];
-    const curIcon = W_ICON[cur.code] || '☀️';
-    const curLabel = W_LABEL[cur.code] || '';
-    
-    // Next 7 days from daily... we only have 2 days of hourly. Use daily for overview.
-    // Build day tabs: group hours by date
-    const dayGroups = {};
-    hours.forEach(h => {
-      const d = h.time.toISOString().slice(0,10);
-      if (!dayGroups[d]) dayGroups[d] = [];
-      dayGroups[d].push(h);
-    });
-    const dayKeys = Object.keys(dayGroups);
-    
-    // High/Low per day
-    const dayInfo = dayKeys.map(d => ({
-      date: d,
-      high: Math.max(...dayGroups[d].map(h => h.temp)),
-      low: Math.min(...dayGroups[d].map(h => h.temp)),
-      icon: W_ICON[dayGroups[d][Math.floor(dayGroups[d].length/2)].code] || '☀️',
-      code: dayGroups[d][Math.floor(dayGroups[d].length/2)].code
-    }));
-    
-    const dayNames = ['日','一','二','三','四','五','六'];
-    
-    // Main HTML
-    let html = '<div class="wrap">';
-    
-    // Current card
-    html += '<div class="wx-current">';
-    html += '<div class="wxc-main"><span class="wxc-icon">' + curIcon + '</span><span class="wxc-temp">' + cur.temp + '°</span></div>';
-    html += '<div class="wxc-info">';
-    html += '<span>體感 ' + cur.feel + '°</span>';
-    html += '<span>' + curLabel + '</span>';
-    if (cur.rain > 0) html += '<span>🌧️ ' + cur.rain + '%</span>';
-    html += '</div></div>';
-    
-    // Day tabs
-    html += '<div class="wx-days">';
-    dayInfo.forEach((di, i) => {
-      const d = new Date(di.date + 'T00:00');
-      const label = d.toDateString() === now.toDateString() ? '今天' : '週' + dayNames[d.getDay()];
-      html += '<button class="wxd ' + (d.toDateString() === now.toDateString() ? 'active' : '') + '" data-wx="' + i + '">';
-      html += '<span class="wxd-label">' + label + '</span>';
-      html += '<span class="wxd-icon">' + di.icon + '</span>';
-      html += '<span class="wxd-temp">' + di.high + '° <small>' + di.low + '°</small></span>';
-      html += '</button>';
-    });
-    html += '</div>';
-    
-    // Hourly strip
-    html += '<div class="wx-hourly" id="wx-hourly">';
-    const today = dayKeys[0];
-    (dayGroups[today] || []).forEach(h => {
-      const isNow = h.time.getHours() === now.getHours() && h.time.getDate() === now.getDate();
-      html += '<div class="wxh' + (isNow ? ' now' : '') + '">';
-      html += '<span class="wxh-time">' + (isNow ? '現在' : h.time.getHours() + ':00') + '</span>';
-      html += '<span class="wxh-icon">' + (W_ICON[h.code] || '☀️') + '</span>';
-      html += '<span class="wxh-temp">' + h.temp + '°</span>';
-      if (h.rain > 20) html += '<span class="wxh-rain">' + h.rain + '%</span>';
-      html += '</div>';
-    });
-    html += '</div>';
-    
-    html += '</div>';
-    c.innerHTML = html;
-    
-    // Bind day tab switching
-    let wxGroups = dayGroups;
-    let wxKeys = dayKeys;
-    c.querySelectorAll('.wxd').forEach(btn => {
-      btn.addEventListener('click', () => {
-        c.querySelectorAll('.wxd').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        const di = parseInt(btn.dataset.wx);
-        const k = dayKeys[di];
-        const strip = document.getElementById('wx-hourly');
-        if (!strip) return;
-        let hh = '';
-        (dayGroups[k] || []).forEach(h => {
-          hh += '<div class="wxh">';
-          hh += '<span class="wxh-time">' + h.time.getHours() + ':00</span>';
-          hh += '<span class="wxh-icon">' + (W_ICON[h.code] || '☀️') + '</span>';
-          hh += '<span class="wxh-temp">' + h.temp + '°</span>';
-          if (h.rain > 20) hh += '<span class="wxh-rain">' + h.rain + '%</span>';
-          hh += '</div>';
-        });
-        strip.innerHTML = hh;
-      });
-    });
-  }).catch(() => {
-    const c = document.getElementById('weather-content');
-    if (c) c.innerHTML = '<p style="color:var(--muted);text-align:center;padding:20px">載入失敗</p>';
-  });
-}
-setInterval(fetchWeather, 3600000);
-
-/* ========== 3. 即時位置分享 ========== */
+/* ============ 3. 即時位置分享 ============ */
 const LOCATION_HTML = `
 <section class="section wrap" id="locations">
   <div class="section-head">
     <div><p class="eyebrow">WHERE IS EVERYONE</p><h2>位置分享</h2></div>
-    <p>分享大家實時位置，5 分鐘冇更新就自動消失。</p>
+    <p>分享大家實時位置（同一個人有新位置就覆蓋舊嘅）。</p>
   </div>
   <div class="loc-box">
     <label for="loc-name">你係邊位</label>
@@ -726,28 +825,21 @@ function startLocationSharing() {
   const name = document.getElementById('loc-name').value;
   if (!name) { alert('請揀你個名'); return; }
   if (!navigator.geolocation) { alert('瀏覽器唔支援定位'); return; }
-
   document.getElementById('loc-start').style.display = 'none';
   document.getElementById('loc-stop').style.display = '';
   document.getElementById('loc-status').textContent = '加載定位中…';
-
   watchId = navigator.geolocation.watchPosition(
     pos => {
-      document.getElementById('loc-status').textContent = '已分享（每 30 秒更新）';
-      fetch(API_URL, {
-        method: 'POST',
-        body: JSON.stringify({
-          action: 'addLocation',
-          name: name,
-          lat: pos.coords.latitude,
-          lng: pos.coords.longitude,
-          accuracy: pos.coords.accuracy
-        })
-      }).catch(() => {});
+      document.getElementById('loc-status').textContent = '已分享 ✓';
+      fetch(API_URL, { method: 'POST', body: JSON.stringify({
+        action: 'addLocation',
+        name: name,
+        lat: pos.coords.latitude,
+        lng: pos.coords.longitude,
+        accuracy: pos.coords.accuracy
+      })}).catch(() => {});
     },
-    err => {
-      document.getElementById('loc-status').textContent = '定位失敗：' + err.message;
-    },
+    err => { document.getElementById('loc-status').textContent = '定位失敗：' + err.message; },
     { enableHighAccuracy: true, maximumAge: 30000, timeout: 10000 }
   );
 }
@@ -770,113 +862,210 @@ function renderLocations() {
       list.innerHTML = locs.map(l => `
         <div class="loc-item">
           <strong>${l.name}</strong>
-          <span>${Number(l.lat).toFixed(4)}, ${Number(l.lng).toFixed(4)}（±${Math.round(l.accuracy)}m）</span>
-          <a href="https://www.google.com/maps?q=${l.lat},${l.lng}" target="_blank" class="btn btn-map">開地圖</a>
+          <span>${Number(l.lat).toFixed(4)}, ${Number(l.lng).toFixed(4)}（±${Math.round(l.accuracy)}m）· ${l.updatedAt ? l.updatedAt.slice(11, 16) : ''}</span>
+          <a href="https://www.google.com/maps?q=${l.lat},${l.lng}" target="_blank" rel="noopener noreferrer" class="btn btn-map" style="justify-self:start;text-decoration:none">開地圖</a>
         </div>`).join('');
     })
     .catch(() => { list.innerHTML = '<p style="color:var(--muted)">連線失敗</p>'; });
 }
 setInterval(renderLocations, 30000);
 
-/* ========== CSS 追加 ========== */
+/* ============ 4. 即時天氣（每小時，Apple 風格） ============ */
+const WEATHER_HTML = `
+<section class="section" id="weather" style="padding:12px 0 8px">
+  <div class="wrap">
+    <div class="section-head">
+      <div><p class="eyebrow">TAIPEI</p><h2>即時天氣</h2></div>
+      <p>每小時預報</p>
+    </div>
+  </div>
+  <div id="weather-content"><p style="color:var(--muted);text-align:center;padding:20px">加載中…</p></div>
+  <div style="text-align:center;margin-top:8px"><small style="color:var(--muted)">Open-Meteo 免費 API</small></div>
+</section>`;
+
+const W_ICON = {
+  0:'☀️',1:'🌤️',2:'⛅',3:'☁️',45:'🌫️',48:'🌫️',
+  51:'🌦️',53:'🌦️',55:'🌧️',61:'🌧️',63:'🌧️',65:'🌧️',
+  71:'❄️',73:'❄️',75:'❄️',77:'🌨️',
+  80:'🌦️',81:'🌧️',82:'⛈️',85:'🌨️',86:'🌨️',95:'⛈️',96:'⛈️',99:'⛈️'
+};
+const W_LABEL = {
+  0:'晴',1:'晴時多雲',2:'多雲',3:'陰',45:'霧',48:'霧凇',
+  51:'毛毛雨',53:'毛毛雨',55:'大雨',61:'小雨',63:'中雨',65:'大雨',
+  71:'小雪',73:'中雪',75:'大雪',77:'雪霰',
+  80:'陣雨',81:'中陣雨',82:'大雷雨',85:'陣雪',86:'大陣雪',95:'雷雨',96:'冰雹雷雨',99:'大冰雹'
+};
+
+function fetchWeather() {
+  const url = 'https://api.open-meteo.com/v1/forecast?latitude=25.04&longitude=121.51&hourly=temperature_2m,weathercode,precipitation_probability,apparent_temperature&timezone=Asia/Taipei&forecast_days=2';
+  fetch(url).then(r => r.json()).then(data => {
+    const c = document.getElementById('weather-content');
+    if (!c) return;
+    const h = data.hourly;
+    const now = new Date();
+    const hours = h.time.map((t, i) => ({
+      time: new Date(t + ':00'),
+      temp: Math.round(h.temperature_2m[i]),
+      feel: Math.round(h.apparent_temperature[i]),
+      code: h.weathercode[i],
+      rain: h.precipitation_probability[i]
+    }));
+    const cur = hours.find(x => x.time.getHours() === now.getHours() && x.time.getDate() === now.getDate()) || hours[0];
+    const dayGroups = {};
+    hours.forEach(x => {
+      const d = x.time.toISOString().slice(0, 10);
+      (dayGroups[d] = dayGroups[d] || []).push(x);
+    });
+    const dayKeys = Object.keys(dayGroups);
+    const dayInfo = dayKeys.map(d => {
+      const g = dayGroups[d];
+      return {
+        date: d,
+        high: Math.max(...g.map(x => x.temp)),
+        low: Math.min(...g.map(x => x.temp)),
+        icon: W_ICON[g[Math.floor(g.length / 2)].code] || '☀️'
+      };
+    });
+    const dayNames = ['日', '一', '二', '三', '四', '五', '六'];
+
+    const hourlyHTML = (arr) => arr.map(x => {
+      const isNow = x.time.getHours() === now.getHours() && x.time.getDate() === now.getDate();
+      return '<div class="wxh' + (isNow ? ' now' : '') + '">' +
+        '<span class="wxh-time">' + (isNow ? '現在' : x.time.getHours() + ':00') + '</span>' +
+        '<span class="wxh-icon">' + (W_ICON[x.code] || '☀️') + '</span>' +
+        '<span class="wxh-temp">' + x.temp + '°</span>' +
+        (x.rain > 20 ? '<span class="wxh-rain">💧' + x.rain + '%</span>' : '') +
+        '</div>';
+    }).join('');
+
+    let html = '<div class="wrap">';
+    html += '<div class="wx-current">' +
+      '<div class="wxc-main"><span class="wxc-icon">' + (W_ICON[cur.code] || '☀️') + '</span><span class="wxc-temp">' + cur.temp + '°</span></div>' +
+      '<div class="wxc-info"><span>體感 ' + cur.feel + '°</span><span>' + (W_LABEL[cur.code] || '') + '</span>' +
+      (cur.rain > 0 ? '<span>🌧️ ' + cur.rain + '%</span>' : '') + '</div></div>';
+    html += '<div class="wx-days">' + dayInfo.map((di, i) => {
+      const d = new Date(di.date + 'T00:00');
+      const label = d.toDateString() === now.toDateString() ? '今天' : '週' + dayNames[d.getDay()];
+      return '<button class="wxd' + (d.toDateString() === now.toDateString() ? ' active' : '') + '" data-wx="' + i + '">' +
+        '<span class="wxd-label">' + label + '</span>' +
+        '<span class="wxd-icon">' + di.icon + '</span>' +
+        '<span class="wxd-temp">' + di.high + '° <small>' + di.low + '°</small></span></button>';
+    }).join('') + '</div>';
+    html += '<div class="wx-hourly" id="wx-hourly">' + hourlyHTML(dayGroups[dayKeys[0]] || []) + '</div>';
+    html += '</div>';
+    c.innerHTML = html;
+
+    c.querySelectorAll('.wxd').forEach(btn => {
+      btn.addEventListener('click', () => {
+        c.querySelectorAll('.wxd').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const strip = document.getElementById('wx-hourly');
+        if (strip) strip.innerHTML = hourlyHTML(dayGroups[dayKeys[parseInt(btn.dataset.wx)]] || []);
+      });
+    });
+  }).catch(() => {
+    const c = document.getElementById('weather-content');
+    if (c) c.innerHTML = '<p style="color:var(--muted);text-align:center;padding:20px">載入失敗</p>';
+  });
+}
+setInterval(fetchWeather, 3600000);
+
+/* ============ 風格 CSS（追加元件） ============ */
 const EXTRA_CSS = `
 .exp-form{display:grid;gap:6px;margin-bottom:14px}
 .exp-form label{font-size:13px;color:var(--muted);margin-top:4px}
-.exp-form select,.exp-form input{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--text);padding:0 12px;font-size:14px;font-family:inherit}
+.exp-form select,.exp-form input{min-height:44px;padding:0 12px;font-size:15px}
 .exp-members{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:6px}
-.exp-mem{display:inline-flex;align-items:center;gap:5px;padding:7px 12px;border:1px solid var(--line);border-radius:999px;font-size:13px;cursor:pointer;background:var(--card)}
-.exp-mem input{min-height:auto;accent-color:var(--accent);cursor:pointer}
-.exp-list{display:grid;gap:8px}
-.exp-item{display:grid;gap:3px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.exp-mem{display:inline-flex;align-items:center;gap:5px;padding:7px 12px;border:1.5px dashed var(--line);border-radius:999px;font-size:13px;cursor:pointer;background:var(--card)}
+.exp-mem:has(input:checked){background:var(--accent2);border-color:#a97e1d;color:#fdf6e8}
+.exp-mem input{min-height:auto}
+.exp-list{display:grid;gap:10px}
+.exp-item{display:grid;gap:3px;padding:10px 12px}
 .exp-item em{color:var(--muted);font-style:normal;font-size:12px}
-.btn-del{margin-top:6px;background:#3a1a22;border-color:#6b2f3d;color:#ffb3c0;justify-self:start;font-size:13px}
-.stop.now{border-color:var(--ok)}
-.stop.next{box-shadow:0 0 0 2px var(--ok)}
-.loc-box{display:grid;gap:6px;margin-bottom:12px}
+.btn-del{margin-top:6px;justify-self:start;font-size:14px!important}
+.stop.now{border-color:var(--ok)!important}
+.stop.next{box-shadow:0 0 0 2px var(--ok)!important}
+.loc-box{display:grid;gap:6px;margin-bottom:12px;padding:12px}
 .loc-box label{font-size:13px;color:var(--muted);margin-top:4px}
-.loc-box select{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--text);padding:0 12px;font-size:14px;font-family:inherit}
-.loc-item{display:grid;gap:4px;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--card);margin-bottom:8px}
+.loc-box select{min-height:44px;padding:0 12px;font-size:15px}
+.loc-item{display:grid;gap:4px;padding:10px 12px;margin-bottom:8px}
 .loc-item span{color:var(--muted);font-size:12px}
 .leaflet-container{font-family:inherit!important}
-#route-map-wrap{margin-bottom:14px}
-.bottom-nav a.active{border-color:var(--accent);color:var(--accent);background:linear-gradient(160deg,#2a1520,#1a1a22)}
-.wx-current{display:flex;justify-content:space-between;align-items:center;padding:16px 0;margin-bottom:8px}.wxc-main{display:flex;align-items:center;gap:8px}.wxc-icon{font-size:48px;line-height:1}.wxc-temp{font-size:48px;font-weight:200;letter-spacing:-2px}.wxc-info{display:flex;flex-direction:column;align-items:flex-end;gap:2px;font-size:13px;color:var(--muted)}.wx-days{display:flex;gap:6px;overflow-x:auto;padding-bottom:10px;scrollbar-width:none}.wx-days::-webkit-scrollbar{display:none}.wxd{flex:0 0 auto;min-width:80px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--text);padding:10px 12px;display:grid;gap:2px;text-align:center;cursor:pointer;font-family:inherit}.wxd.active{border-color:var(--accent);background:linear-gradient(160deg,#2a1520,#1a1a22)}.wxd-label{font-size:11px;font-weight:700}.wxd-icon{font-size:22px}.wxd-temp{font-size:13px;font-weight:700}.wxd-temp small{font-weight:400;color:var(--muted)}.wx-hourly{display:flex;gap:8px;overflow-x:auto;padding:10px 0;scrollbar-width:none}.wx-hourly::-webkit-scrollbar{display:none}.wxh{flex:0 0 auto;min-width:56px;text-align:center;padding:8px 6px;border-radius:12px;display:grid;gap:4px}.wxh.now{background:rgba(125,211,252,.15);border:1px solid rgba(125,211,252,.25)}.wxh-time{font-size:11px;color:var(--muted)}.wxh-icon{font-size:20px}.wxh-temp{font-weight:700;font-size:14px}.wxh-rain{font-size:10px;color:#7dd3fc}
+.wx-current{display:flex;justify-content:space-between;align-items:center;padding:16px 0;margin-bottom:8px}
+.wxc-main{display:flex;align-items:center;gap:8px}
+.wxc-icon{font-size:48px;line-height:1}
+.wxc-temp{font-size:46px;letter-spacing:-2px}
+.wxc-info{display:flex;flex-direction:column;align-items:flex-end;gap:2px;font-size:13px;color:var(--muted)}
+.wx-days{display:flex;gap:6px;overflow-x:auto;padding-bottom:10px;scrollbar-width:none}
+.wx-days::-webkit-scrollbar{display:none}
+.wxd{flex:0 0 auto;min-width:82px;padding:10px 12px;display:grid;gap:2px;text-align:center;cursor:pointer}
+.wxd-label{font-size:12px;font-weight:700}
+.wxd-icon{font-size:22px}
+.wxd-temp{font-size:13px;font-weight:700}
+.wxd-temp small{font-weight:400;color:inherit;opacity:.7}
+.wx-hourly{display:flex;gap:8px;overflow-x:auto;padding:10px 0;scrollbar-width:none}
+.wx-hourly::-webkit-scrollbar{display:none}
+.wxh{flex:0 0 auto;min-width:56px;text-align:center;padding:8px 6px;display:grid;gap:4px}
+.wxh-time{font-size:11px;color:var(--muted)}
+.wxh-icon{font-size:20px}
+.wxh-temp{font-weight:700;font-size:14px}
+.wxh-rain{font-size:10px;color:var(--transit)}
 `;
 
-/* ========== 分頁路由 ========== */
-const PAGE_SELECTORS = {
-  itinerary: ['.hero', '.strip', '.itinerary'],
-  places: ['.places'],
-  expenses: ['#expenses'],
-  locations: ['#locations'],
-  weather: ['#weather']
-};
-
-let currentPage = 'itinerary';
-
-function switchPage(key) {
-  if (!PAGE_SELECTORS[key]) return;
-  currentPage = key;
-  // 隱藏所有頁面
-  Object.values(PAGE_SELECTORS).flat().forEach(sel => {
-    document.querySelectorAll(sel).forEach(el => { el.style.display = 'none'; });
-  });
-  // 顯示目標頁面
-  PAGE_SELECTORS[key].forEach(sel => {
-    document.querySelectorAll(sel).forEach(el => { el.style.display = ''; });
-  });
-  // 更新底部導覽 active
-  document.querySelectorAll('.bottom-nav [data-target]').forEach(a => {
-    a.classList.toggle('active', a.dataset.target === key);
-  });
-  window.scrollTo({ top: 0 });
-  if (key === 'itinerary') { const activeTab = document.querySelector('.day-tab.active'); if (activeTab) resizeMap(parseInt(activeTab.dataset.day) || 0); }
-}
-
-function bindNav() {
-  document.querySelectorAll('.bottom-nav [data-target]').forEach(a => {
-    a.addEventListener('click', (e) => {
-      e.preventDefault();
-      switchPage(a.dataset.target);
-      if (history.replaceState) history.replaceState(null, '', '#' + a.dataset.target);
-    });
-  });
-}
-
-/* ========== 初始化 ========== */
+/* ============ 初始化 ============ */
 (function init() {
+  // 1. 注入主題 CSS
   const style = document.createElement('style');
-  style.textContent = EXTRA_CSS;
+  style.textContent = THEME_CSS;
   document.head.appendChild(style);
+  const extra = document.createElement('style');
+  extra.textContent = EXTRA_CSS;
+  document.head.appendChild(extra);
 
-  const wrap = document.createElement('div');
-  wrap.innerHTML = EXPENSE_HTML + LOCATION_HTML + WEATHER_HTML;
-  const main = document.querySelector('main');
-  const places = document.getElementById('places');
-  if (places && places.parentNode === main) {
-    main.insertBefore(wrap, places.nextSibling);
-  } else if (main) {
-    main.appendChild(wrap);
-  }
+  // 2. 建立五個頁面容器（真正分離：每頁獨立 container）
+  const main = document.querySelector('main') || document.body;
+  const mkPage = (key) => {
+    const div = document.createElement('div');
+    div.className = 'page';
+    div.id = 'page-' + key;
+    return div;
+  };
+  const pages = {};
+  PAGES.forEach(k => { pages[k] = mkPage(k); main.appendChild(pages[k]); });
 
+  // 3. 將靜態內容移入各頁 container
+  const moveTo = (dest, el) => { if (el) dest.appendChild(el); };
+  moveTo(pages.itinerary, document.querySelector('.hero'));
+  moveTo(pages.itinerary, document.querySelector('.strip'));
+  moveTo(pages.itinerary, document.querySelector('.itinerary'));
+  moveTo(pages.places, document.querySelector('.places'));
+
+  // 4. 注入動態頁面 HTML
+  pages.expenses.innerHTML = EXPENSE_HTML;
+  pages.locations.innerHTML = LOCATION_HTML;
+  pages.weather.innerHTML = WEATHER_HTML;
+
+  // 5. 綁定功能
   bindExpense();
-  document.getElementById('loc-start').addEventListener('click', startLocationSharing);
-  document.getElementById('loc-stop').addEventListener('click', stopLocationSharing);
+  const locStart = document.getElementById('loc-start');
+  const locStop = document.getElementById('loc-stop');
+  if (locStart) locStart.addEventListener('click', startLocationSharing);
+  if (locStop) locStop.addEventListener('click', stopLocationSharing);
 
   renderExpenses();
   renderLocations();
-  fetchWeather();
   highlightNextStop();
   initRouteMaps();
+  fxSafeInit();
 
-  // 分頁：綁定導覽 + 初始頁
+  // 6. 導覽 + 初始頁面
   bindNav();
-  // 支援 URL hash 直接進入頁面
   const hash = (location.hash || '').replace('#', '');
-  const startPage = PAGE_SELECTORS[hash] ? hash : 'itinerary';
-  switchPage(startPage);
-  setTimeout(highlightNextStop, 100);
+  showPage(PAGES.indexOf(hash) !== -1 ? hash : 'itinerary');
+  setTimeout(highlightNextStop, 120);
+  window.addEventListener('load', fxSafeInit); // 等靜態 JS 換圖完成再掃描一次
 })();
+
 </script>
 </body>
 </html>
