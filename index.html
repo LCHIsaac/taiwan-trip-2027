@@ -225,5 +225,221 @@ a{color:var(--accent2);text-decoration:none}a:active{opacity:.85}
   }
 })();
 </script>
+<script>
+/* ===== 台灣之旅 2027 升級功能：夾錢/提示/位置 ===== */
+/**
+ * 前端整合 — 貼入 index.html 嘅 <body> 尾（</body> 前）
+ * 3 個功能：夾錢紀錄 / 行程提示 / 即時位置分享
+ * 
+ * 唯一要改：API_URL 改成你 Apps Script 部署後嘅 Web App URL
+ */
+
+const API_URL = 'https://script.google.com/macros/s/AKfycbxiNXwUmww04tKahsKlrJOKWCz0dxEuVza_3mwEMmuup01ulvTAOpHUxqa8ucyY5WLM9A/exec';
+
+/* ========== 1. 夾錢紀錄 ========== */
+const EXPENSE_HTML = `
+<section class="section wrap" id="expenses">
+  <div class="section-head">
+    <div><p class="eyebrow">SPLIT THE BILL</p><h2>夾錢紀錄</h2></div>
+    <p>邊個代支咗幾多，自動計返邊個欠邊個。</p>
+  </div>
+  <div class="exp-form">
+    <input id="exp-payer" placeholder="邊個俾錢（例：小明）">
+    <input id="exp-amount" type="number" placeholder="金額">
+    <input id="exp-desc" placeholder="買咗咩（例：九份芋圓）">
+    <input id="exp-sharers" placeholder="邊幾個分（例：小明、阿May、Leo）">
+    <button id="exp-submit" class="btn primary">記落去</button>
+  </div>
+  <div class="exp-list" id="exp-list"></div>
+  <div class="exp-settle" id="exp-settle"></div>
+</section>`;
+
+function renderExpenses() {
+  const list = document.getElementById('exp-list');
+  const settle = document.getElementById('exp-settle');
+  if (!list) return;
+  fetch(API_URL + '?action=expenses')
+    .then(r => r.json())
+    .then(data => {
+      if (!data.ok) { list.innerHTML = '<p style="color:var(--muted)">未連到後端</p>'; return; }
+      const exps = data.expenses || [];
+      list.innerHTML = exps.map(e => `
+        <div class="exp-item">
+          <strong>${e.desc || '—'}</strong>
+          <span>${e.payer} 代支 $${Number(e.amount).toFixed(0)}</span>
+          <em>分：${e.sharers}</em>
+        </div>`).join('') || '<p style="color:var(--muted)">仲未有紀錄，第一筆靠你！</p>';
+
+      const b = data.balances || {};
+      const s = b.settle || [];
+      settle.innerHTML = s.length ? ('<h3 style="margin:14px 0 6px">💸 結算</h3>' + s.map(x =>
+        `<p style="margin:2px 0"><strong>${x.from}</strong> → 還 <strong>${x.to}</strong> $${x.amount}</p>`
+      ).join('')) : '';
+    })
+    .catch(() => { list.innerHTML = '<p style="color:var(--muted)">連線失敗</p>'; });
+}
+
+function bindExpense() {
+  const btn = document.getElementById('exp-submit');
+  if (!btn) return;
+  btn.addEventListener('click', () => {
+    const body = {
+      action: 'addExpense',
+      payer: document.getElementById('exp-payer').value.trim(),
+      amount: parseFloat(document.getElementById('exp-amount').value),
+      desc: document.getElementById('exp-desc').value.trim(),
+      sharers: document.getElementById('exp-sharers').value.split(/[、,，]/).map(s => s.trim()).filter(Boolean)
+    };
+    if (!body.payer || !body.amount) { alert('至少填「邊個俾錢」同「金額」'); return; }
+    fetch(API_URL, { method: 'POST', body: JSON.stringify(body) })
+      .then(r => r.json())
+      .then(d => { if (d.ok) { renderExpenses(); } else { alert(d.error || '失敗'); } });
+  });
+}
+
+/* ========== 2. 行程提示 ========== */
+function highlightNextStop() {
+  // 依家時間對照，將「下一個未開始」嘅站 mark 做高亮
+  const now = new Date();
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  document.querySelectorAll('.day-panel:not([hidden]) .stop').forEach(stop => {
+    const timeEl = stop.querySelector('.stop-time');
+    if (!timeEl) return;
+    const t = timeEl.textContent.split(/[–-]/)[0].trim();
+    const mm = t.split(':').map(Number);
+    if (mm.length >= 2) {
+      const min = mm[0] * 60 + mm[1];
+      stop.classList.remove('now', 'done');
+      if (min <= nowMin) stop.classList.add('done');
+      else stop.classList.add('now');
+    }
+  });
+  // mark 第一個 now 做「下一站」
+  const nows = document.querySelectorAll('.day-panel:not([hidden]) .stop.now');
+  if (nows.length) nows[0].classList.add('next');
+}
+setInterval(highlightNextStop, 60000);
+// 加 CSS：
+// .stop.now { border-color: var(--ok); }
+// .stop.next { box-shadow: 0 0 0 2px var(--ok); }
+
+/* ========== 3. 即時位置分享 ========== */
+const LOCATION_HTML = `
+<section class="section wrap" id="locations">
+  <div class="section-head">
+    <div><p class="eyebrow">WHERE IS EVERYONE</p><h2>位置分享</h2></div>
+    <p>分享大家實時位置，5 分鐘冇更新就自動消失。</p>
+  </div>
+  <div class="loc-box">
+    <input id="loc-name" placeholder="你個名（例：Leo）">
+    <button id="loc-start" class="btn primary">開始分享位置</button>
+    <button id="loc-stop" class="btn" style="display:none">停止分享</button>
+    <span id="loc-status" style="color:var(--muted)"></span>
+  </div>
+  <div class="loc-map" id="loc-map">未有位置</div>
+  <div class="loc-list" id="loc-list"></div>
+</section>`;
+
+let watchId = null;
+
+function startLocationSharing() {
+  const name = document.getElementById('loc-name').value.trim();
+  if (!name) { alert('請填你個名'); return; }
+  if (!navigator.geolocation) { alert('瀏覽器唔支援定位'); return; }
+
+  document.getElementById('loc-start').style.display = 'none';
+  document.getElementById('loc-stop').style.display = '';
+  document.getElementById('loc-status').textContent = '加載定位中…';
+
+  watchId = navigator.geolocation.watchPosition(
+    pos => {
+      document.getElementById('loc-status').textContent = '已分享（每 30 秒更新）';
+      fetch(API_URL, {
+        method: 'POST',
+        body: JSON.stringify({
+          action: 'addLocation',
+          name: name,
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+          accuracy: pos.coords.accuracy
+        })
+      }).catch(() => {});
+    },
+    err => {
+      document.getElementById('loc-status').textContent = '定位失敗：' + err.message;
+    },
+    { enableHighAccuracy: true, maximumAge: 30000, timeout: 10000 }
+  );
+}
+
+function stopLocationSharing() {
+  if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; }
+  document.getElementById('loc-start').style.display = '';
+  document.getElementById('loc-stop').style.display = 'none';
+  document.getElementById('loc-status').textContent = '已停止';
+}
+
+function renderLocations() {
+  const list = document.getElementById('loc-list');
+  if (!list) return;
+  fetch(API_URL + '?action=locations')
+    .then(r => r.json())
+    .then(data => {
+      const locs = data.locations || [];
+      if (!locs.length) { list.innerHTML = '<p style="color:var(--muted)">暫時冇人分享位置</p>'; return; }
+      list.innerHTML = locs.map(l => `
+        <div class="loc-item">
+          <strong>${l.name}</strong>
+          <span>${l.lat.toFixed(4)}, ${l.lng.toFixed(4)}（±${Math.round(l.accuracy)}m）</span>
+          <a href="https://www.google.com/maps?q=${l.lat},${l.lng}" target="_blank" class="btn btn-map">開地圖</a>
+        </div>`).join('');
+    })
+    .catch(() => { list.innerHTML = '<p style="color:var(--muted)">連線失敗</p>'; });
+}
+setInterval(renderLocations, 30000);
+
+/* ========== CSS 追加 ========== */
+const EXTRA_CSS = `
+.exp-form{display:grid;gap:8px;margin-bottom:14px}
+.exp-form input{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--text);padding:0 12px;font-size:14px}
+.exp-item{display:grid;gap:2px;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--card);margin-bottom:8px}
+.exp-item em{color:var(--muted);font-style:normal;font-size:12px}
+.stop.now{border-color:var(--ok)}
+.stop.next{box-shadow:0 0 0 2px var(--ok)}
+.loc-box{display:grid;gap:8px;margin-bottom:12px}
+.loc-box input{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--text);padding:0 12px;font-size:14px}
+.loc-item{display:grid;gap:4px;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--card);margin-bottom:8px}
+.loc-item span{color:var(--muted);font-size:12px}
+`;
+
+/* ========== 初始化：頁面 load 時注入 ========== */
+(function init() {
+  // 加 CSS
+  const style = document.createElement('style');
+  style.textContent = EXTRA_CSS;
+  document.head.appendChild(style);
+
+  // 加 HTML（喺 places section 之後）
+  const wrap = document.createElement('div');
+  wrap.innerHTML = EXPENSE_HTML + LOCATION_HTML;
+  const main = document.querySelector('main');
+  const places = document.getElementById('places');
+  if (places && places.parentNode === main) {
+    main.insertBefore(wrap, places.nextSibling);
+  } else if (main) {
+    main.appendChild(wrap);
+  }
+
+  // 綁定
+  bindExpense();
+  document.getElementById('loc-start').addEventListener('click', startLocationSharing);
+  document.getElementById('loc-stop').addEventListener('click', stopLocationSharing);
+
+  // 初次渲染
+  renderExpenses();
+  renderLocations();
+  highlightNextStop();
+})();
+</script>
 </body>
 </html>
