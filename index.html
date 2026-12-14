@@ -601,64 +601,147 @@ setInterval(highlightNextStop, 60000);
 
 
 const WEATHER_HTML = `
-<section class="section wrap" id="weather">
-  <div class="section-head">
-    <div><p class="eyebrow">TAIPEI FORECAST</p><h2>即時天氣</h2></div>
-    <p>台北五日天氣預報</p>
+<section class="section" id="weather" style="padding:12px 0 8px">
+  <div class="wrap">
+    <div class="section-head">
+      <div><p class="eyebrow">TAIPEI</p><h2>即時天氣</h2></div>
+      <p>每小時預報，Apple 風格</p>
+    </div>
   </div>
-  <div class="weather-cards" id="weather-cards">
-    <p style="color:var(--muted);text-align:center">加載中…</p>
-  </div>
-  <div style="margin-top:12px;text-align:center">
-    <small style="color:var(--muted)">數據來源：Open-Meteo（免費氣象 API）</small>
+  <div id="weather-content"><p style="color:var(--muted);text-align:center;padding:20px">加載中…</p></div>
+  <div style="text-align:center;margin-top:8px">
+    <small style="color:var(--muted)">Open-Meteo 免費 API</small>
   </div>
 </section>`;
 
-const WEATHER_CODES = {
-  0: '☀️ 晴天', 1: '🌤️ 晴時多雲', 2: '⛅ 多雲', 3: '☁️ 陰天',
-  45: '🌫️ 霧', 48: '🌫️ 霧凇', 51: '🌦️ 小毛毛雨', 53: '🌦️ 毛毛雨', 55: '🌦️ 大雨',
-  61: '🌧️ 小雨', 63: '🌧️ 中雨', 65: '🌧️ 大雨', 71: '❄️ 小雪', 73: '❄️ 中雪',
-  75: '❄️ 大雪', 77: '🌨️ 雪霰', 80: '🌦️ 陣雨', 81: '🌧️ 中陣雨', 82: '⛈️ 大雷雨',
-  85: '🌨️ 陣雪', 86: '🌨️ 大陣雪', 95: '⛈️ 雷雨', 96: '⛈️ 冰雹雷雨', 99: '⛈️ 大冰雹'
+const W_ICON = {
+  0:'☀️',1:'🌤️',2:'⛅',3:'☁️',45:'🌫️',48:'🌫️',
+  51:'🌦️',53:'🌦️',55:'🌧️',61:'🌧️',63:'🌧️',65:'🌧️',
+  71:'❄️',73:'❄️',75:'❄️',77:'🌨️',
+  80:'🌦️',81:'🌧️',82:'⛈️',85:'🌨️',86:'🌨️',95:'⛈️',96:'⛈️',99:'⛈️'
 };
-
-const WEATHER_TIP = {
-  0: '帶太陽眼鏡！', 1: '都算好天', 2: '帶遮穩陣', 3: '記得帶遮',
-  45: '小心駕駛', 51: '帶遮出街', 61: '唔好唔帶遮', 63: '帶遮同著防水鞋',
-  65: '最好留室內', 80: '隨時會落雨', 95: '注意安全！'
+const W_LABEL = {
+  0:'晴',1:'晴時多雲',2:'多雲',3:'陰',45:'霧',48:'霧凇',
+  51:'毛毛雨',53:'毛毛雨',55:'大雨',61:'小雨',63:'中雨',65:'大雨',
+  71:'小雪',73:'中雪',75:'大雪',77:'雪霰',
+  80:'陣雨',81:'中陣雨',82:'大雷雨',85:'陣雪',86:'大陣雪',95:'雷雨',96:'冰雹雷雨',99:'大冰雹'
 };
 
 function fetchWeather() {
-  const url = 'https://api.open-meteo.com/v1/forecast?latitude=25.04&longitude=121.51&daily=temperature_2m_max,temperature_2m_min,weathercode,precipitation_probability_max&timezone=Asia/Taipei&forecast_days=5';
+  const lat = '25.04', lng = '121.51';
+  const url = 'https://api.open-meteo.com/v1/forecast?latitude='+lat+'&longitude='+lng+'&hourly=temperature_2m,weathercode,precipitation_probability,apparent_temperature&timezone=Asia/Taipei&forecast_days=2';
   fetch(url).then(r => r.json()).then(data => {
-    const cards = document.getElementById('weather-cards');
-    if (!cards) return;
-    const daily = data.daily;
+    const c = document.getElementById('weather-content');
+    if (!c) return;
+    const h = data.hourly;
     const now = new Date();
-    cards.innerHTML = daily.time.map((date, i) => {
-      const code = daily.weathercode[i];
-      const desc = WEATHER_CODES[code] || '—';
-      const tip = WEATHER_TIP[code] || '';
-      const d = new Date(date + 'T00:00');
-      const dayNames = ['日', '一', '二', '三', '四', '五', '六'];
-      const label = i === 0 ? '今天' : (i === 1 ? '聽日' : '週' + dayNames[d.getDay()]);
-      const isToday = d.toDateString() === now.toDateString();
-      return '<div class="wc' + (isToday ? ' today' : '') + '">' +
-        '<span class="wc-label">' + label + '</span>' +
-        '<span class="wc-date">' + date.slice(5) + '</span>' +
-        '<span class="wc-icon">' + desc.split(' ')[0] + '</span>' +
-        '<span class="wc-desc">' + (desc.split(' ')[1] || desc) + '</span>' +
-        '<span class="wc-temp">' + Math.round(daily.temperature_2m_max[i]) + '° <small>' + Math.round(daily.temperature_2m_min[i]) + '°</small></span>' +
-        (daily.precipitation_probability_max[i] > 20 ? '<span class="wc-rain">🌧️ ' + daily.precipitation_probability_max[i] + '%</span>' : '') +
-        (tip ? '<span class="wc-tip">' + tip + '</span>' : '') +
-        '</div>';
-    }).join('');
+    
+    // Build hourly data: [{time, temp, code, rain%, feel}]
+    let hours = h.time.map((t,i) => ({
+      time: new Date(t + ':00'),
+      temp: Math.round(h.temperature_2m[i]),
+      feel: Math.round(h.apparent_temperature[i]),
+      code: h.weathercode[i],
+      rain: h.precipitation_probability[i]
+    }));
+    
+    // Current hour
+    const cur = hours.find(h => h.time.getHours() === now.getHours() && h.time.getDate() === now.getDate()) || hours[0];
+    const curIcon = W_ICON[cur.code] || '☀️';
+    const curLabel = W_LABEL[cur.code] || '';
+    
+    // Next 7 days from daily... we only have 2 days of hourly. Use daily for overview.
+    // Build day tabs: group hours by date
+    const dayGroups = {};
+    hours.forEach(h => {
+      const d = h.time.toISOString().slice(0,10);
+      if (!dayGroups[d]) dayGroups[d] = [];
+      dayGroups[d].push(h);
+    });
+    const dayKeys = Object.keys(dayGroups);
+    
+    // High/Low per day
+    const dayInfo = dayKeys.map(d => ({
+      date: d,
+      high: Math.max(...dayGroups[d].map(h => h.temp)),
+      low: Math.min(...dayGroups[d].map(h => h.temp)),
+      icon: W_ICON[dayGroups[d][Math.floor(dayGroups[d].length/2)].code] || '☀️',
+      code: dayGroups[d][Math.floor(dayGroups[d].length/2)].code
+    }));
+    
+    const dayNames = ['日','一','二','三','四','五','六'];
+    
+    // Main HTML
+    let html = '<div class="wrap">';
+    
+    // Current card
+    html += '<div class="wx-current">';
+    html += '<div class="wxc-main"><span class="wxc-icon">' + curIcon + '</span><span class="wxc-temp">' + cur.temp + '°</span></div>';
+    html += '<div class="wxc-info">';
+    html += '<span>體感 ' + cur.feel + '°</span>';
+    html += '<span>' + curLabel + '</span>';
+    if (cur.rain > 0) html += '<span>🌧️ ' + cur.rain + '%</span>';
+    html += '</div></div>';
+    
+    // Day tabs
+    html += '<div class="wx-days">';
+    dayInfo.forEach((di, i) => {
+      const d = new Date(di.date + 'T00:00');
+      const label = d.toDateString() === now.toDateString() ? '今天' : '週' + dayNames[d.getDay()];
+      html += '<button class="wxd ' + (d.toDateString() === now.toDateString() ? 'active' : '') + '" data-wx="' + i + '">';
+      html += '<span class="wxd-label">' + label + '</span>';
+      html += '<span class="wxd-icon">' + di.icon + '</span>';
+      html += '<span class="wxd-temp">' + di.high + '° <small>' + di.low + '°</small></span>';
+      html += '</button>';
+    });
+    html += '</div>';
+    
+    // Hourly strip
+    html += '<div class="wx-hourly" id="wx-hourly">';
+    const today = dayKeys[0];
+    (dayGroups[today] || []).forEach(h => {
+      const isNow = h.time.getHours() === now.getHours() && h.time.getDate() === now.getDate();
+      html += '<div class="wxh' + (isNow ? ' now' : '') + '">';
+      html += '<span class="wxh-time">' + (isNow ? '現在' : h.time.getHours() + ':00') + '</span>';
+      html += '<span class="wxh-icon">' + (W_ICON[h.code] || '☀️') + '</span>';
+      html += '<span class="wxh-temp">' + h.temp + '°</span>';
+      if (h.rain > 20) html += '<span class="wxh-rain">' + h.rain + '%</span>';
+      html += '</div>';
+    });
+    html += '</div>';
+    
+    html += '</div>';
+    c.innerHTML = html;
+    
+    // Bind day tab switching
+    let wxGroups = dayGroups;
+    let wxKeys = dayKeys;
+    c.querySelectorAll('.wxd').forEach(btn => {
+      btn.addEventListener('click', () => {
+        c.querySelectorAll('.wxd').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const di = parseInt(btn.dataset.wx);
+        const k = dayKeys[di];
+        const strip = document.getElementById('wx-hourly');
+        if (!strip) return;
+        let hh = '';
+        (dayGroups[k] || []).forEach(h => {
+          hh += '<div class="wxh">';
+          hh += '<span class="wxh-time">' + h.time.getHours() + ':00</span>';
+          hh += '<span class="wxh-icon">' + (W_ICON[h.code] || '☀️') + '</span>';
+          hh += '<span class="wxh-temp">' + h.temp + '°</span>';
+          if (h.rain > 20) hh += '<span class="wxh-rain">' + h.rain + '%</span>';
+          hh += '</div>';
+        });
+        strip.innerHTML = hh;
+      });
+    });
   }).catch(() => {
-    const cards = document.getElementById('weather-cards');
-    if (cards) cards.innerHTML = '<p style="color:var(--muted);text-align:center">天氣載入失敗</p>';
+    const c = document.getElementById('weather-content');
+    if (c) c.innerHTML = '<p style="color:var(--muted);text-align:center;padding:20px">載入失敗</p>';
   });
 }
-setInterval(fetchWeather, 3600000); // refresh every hour
+setInterval(fetchWeather, 3600000);
 
 /* ========== 3. 即時位置分享 ========== */
 const LOCATION_HTML = `
@@ -760,7 +843,7 @@ const EXTRA_CSS = `
 .leaflet-container{font-family:inherit!important}
 #route-map-wrap{margin-bottom:14px}
 .bottom-nav a.active{border-color:var(--accent);color:var(--accent);background:linear-gradient(160deg,#2a1520,#1a1a22)}
-.wc{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;grid-template-columns:auto 1fr;gap:2px 10px;align-items:center;margin-bottom:6px}.wc.today{border-color:var(--accent2);background:linear-gradient(160deg,#201810,#1a1a22)}.wc-label{font-weight:700;font-size:14px}.wc-date{color:var(--muted);font-size:12px}.wc-icon{font-size:22px;grid-column:1;grid-row:3/5}.wc-desc{font-size:13px;color:var(--muted)}.wc-temp{font-weight:800;font-size:18px}.wc-temp small{font-weight:400;color:var(--muted)}.wc-rain{color:#7dd3fc;font-size:12px}.wc-tip{color:var(--accent2);font-size:12px;margin-top:2px;grid-column:1/3}
+.wx-current{display:flex;justify-content:space-between;align-items:center;padding:16px 0;margin-bottom:8px}.wxc-main{display:flex;align-items:center;gap:8px}.wxc-icon{font-size:48px;line-height:1}.wxc-temp{font-size:48px;font-weight:200;letter-spacing:-2px}.wxc-info{display:flex;flex-direction:column;align-items:flex-end;gap:2px;font-size:13px;color:var(--muted)}.wx-days{display:flex;gap:6px;overflow-x:auto;padding-bottom:10px;scrollbar-width:none}.wx-days::-webkit-scrollbar{display:none}.wxd{flex:0 0 auto;min-width:80px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--text);padding:10px 12px;display:grid;gap:2px;text-align:center;cursor:pointer;font-family:inherit}.wxd.active{border-color:var(--accent);background:linear-gradient(160deg,#2a1520,#1a1a22)}.wxd-label{font-size:11px;font-weight:700}.wxd-icon{font-size:22px}.wxd-temp{font-size:13px;font-weight:700}.wxd-temp small{font-weight:400;color:var(--muted)}.wx-hourly{display:flex;gap:8px;overflow-x:auto;padding:10px 0;scrollbar-width:none}.wx-hourly::-webkit-scrollbar{display:none}.wxh{flex:0 0 auto;min-width:56px;text-align:center;padding:8px 6px;border-radius:12px;display:grid;gap:4px}.wxh.now{background:rgba(125,211,252,.15);border:1px solid rgba(125,211,252,.25)}.wxh-time{font-size:11px;color:var(--muted)}.wxh-icon{font-size:20px}.wxh-temp{font-weight:700;font-size:14px}.wxh-rain{font-size:10px;color:#7dd3fc}
 `;
 
 /* ========== 分頁路由 ========== */
