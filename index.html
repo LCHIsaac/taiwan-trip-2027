@@ -81,6 +81,24 @@ a{color:var(--accent2);text-decoration:none}a:active{opacity:.85}
 .howto{margin:12px 0 0;padding:14px;border-radius:16px;background:linear-gradient(160deg,#241018,#1a1a22);border:1px solid rgba(255,77,141,.35)}
 .howto ol{margin:8px 0 0;padding-left:18px;color:var(--muted)}.howto li{margin:4px 0}
 @media (min-width:720px){.gallery{grid-template-columns:repeat(3,1fr)}}
+
+/* ===== 靜態手繪地圖 (v11) ===== */
+.map-wrap{border:2px dashed #c9b896;border-radius:14px 6px 16px 8px/8px 16px 6px 14px;box-shadow:3px 4px 0 rgba(63,53,39,.12);overflow:hidden;margin:12px 0;position:relative;background:#f0e6d0}
+#master-map{width:100%;height:320px;cursor:grab}
+#master-map:active{cursor:grabbing}
+#master-map .leaflet-control-zoom a{border-radius:8px 4px 8px 4px!important;border:1.5px dashed #c9b896!important;background:#fbf6e9!important;color:#3f3527!important}
+.hd-pin{width:28px;height:28px;margin-left:-14px;margin-top:-28px;position:relative;cursor:pointer;transition:transform .2s ease,filter .2s ease}
+.hd-pin svg{display:block}
+.hd-pin.lit{transform:scale(1.35);z-index:999!important;filter:drop-shadow(0 2px 4px rgba(0,0,0,.4))}
+.hd-pin.dim{opacity:.3;filter:grayscale(.7)}
+.hd-pin .pn-label{position:absolute;top:-8px;left:50%;transform:translateX(-50%);font-size:10px;font-weight:900;color:#3f3527;text-align:center;width:20px;font-family:var(--font);pointer-events:none}
+.sp-chips{display:flex;gap:8px;overflow-x:auto;padding:4px 0 10px;margin-bottom:8px;scrollbar-width:none}
+.sp-chips::-webkit-scrollbar{display:none}
+.sp-chip{flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;border:1.5px dashed #c9b896;border-radius:999px;background:#fbf6e9;color:#3f3527;padding:7px 13px 7px 9px;font-size:13px;cursor:pointer;box-shadow:2px 3px 0 rgba(63,53,39,.10);transition:transform .12s ease}
+.sp-chip:active{transform:translate(1px,2px);box-shadow:none}
+.sp-chip.active{background:#c65f3a;border-color:#a04a28;color:#fdf6e8}
+.sp-chip-num{width:22px;height:22px;border-radius:50%;background:#c65f3a;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;flex-shrink:0}
+.map-tip{position:absolute;bottom:12px;right:12px;background:rgba(63,53,39,.82);color:#f5f2ea;font-size:11px;padding:4px 10px;border-radius:999px;pointer-events:none;z-index:999}
 </style>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -114,6 +132,14 @@ a{color:var(--accent2);text-decoration:none}a:active{opacity:.85}
       <figcaption class="visual-caption"><span aria-hidden="true">✦</span> 比次機會 · 旅行手冊</figcaption>
     </figure>
   </section>
+  <!-- 靜態手繪地圖 -->
+  <div class="wrap map-section" style="margin-top:8px">
+    <div class="map-wrap">
+      <div id="master-map"></div>
+    </div>
+    <div id="sp-chips" class="sp-chips"></div>
+    <p style="text-align:right;margin:0 0 8px;font-size:10px;color:var(--muted)">🖐 拖移縮放 · 雙擊重置</p>
+  </div>
   <div class="strip"><div class="wrap strip-inner"><span>台北老街</span><b aria-hidden="true">✦</b><span>平溪鐵道</span><b aria-hidden="true">✦</b><span>九份山城</span><b aria-hidden="true">✦</b><span>北投溫泉</span></div></div>
   <section class="section wrap itinerary" id="itinerary" aria-labelledby="itinerary-title">
     <div class="section-head">
@@ -438,124 +464,142 @@ function bindNav() {
   });
 }
 
-/* ============ 路線地圖（Google Maps 風格總覽 + 景點按鈕） ============ */
-const DAY_COORDINATES = [
-  [ { name: '昌吉街 Airbnb', lat: 25.066, lng: 121.514 },
-    { name: '迪化街', lat: 25.058, lng: 121.509 },
-    { name: '果然匯 新光站前', lat: 25.046, lng: 121.516 } ],
-  [ { name: '忻鮨壽司', lat: 25.043, lng: 121.509 },
-    { name: '漫坑 武昌街', lat: 25.045, lng: 121.507 },
-    { name: '小杜麵館', lat: 25.043, lng: 121.508 },
-    { name: '延三夜市', lat: 25.065, lng: 121.512 } ],
-  [ { name: '猴硐貓村', lat: 25.086, lng: 121.825 },
-    { name: '十分老街', lat: 25.044, lng: 121.767 },
-    { name: '九份老街', lat: 25.108, lng: 121.843 },
-    { name: '[tei] by Obond', lat: 25.038, lng: 121.556 } ],
-  [ { name: '鼎泰豐南西店', lat: 25.053, lng: 121.522 },
-    { name: '新北投車站', lat: 25.136, lng: 121.503 },
-    { name: '南豐天玥泉', lat: 25.136, lng: 121.505 },
-    { name: '瀧乃湯', lat: 25.137, lng: 121.506 } ],
-  [ { name: '西門町', lat: 25.044, lng: 121.506 } ]
+/* ============ 靜態手繪地圖 (v11) — 單張 vintage JPEG，無 tile 載入 ============ */
+const MAP_IMG = 'map-vintage.jpg';       // 5150×1910px vintage 地圖
+const MAP_W = 5150, MAP_H = 1910;
+const LNG_MIN = 121.452, LNG_MAX = 121.894;
+const LAT_MIN = 25.013, LAT_MAX = 25.162;
+
+function latlngToPx(lat, lng) {
+  return {
+    x: (lng - LNG_MIN) / (LNG_MAX - LNG_MIN) * MAP_W,
+    y: (LAT_MAX - lat) / (LAT_MAX - LAT_MIN) * MAP_H
+  };
+}
+
+const ALL_STOPS = [
+  { day:0, idx:1, name:'昌吉街 Airbnb',       lat:25.066, lng:121.514, type:'stay' },
+  { day:0, idx:2, name:'迪化街',               lat:25.058, lng:121.509, type:'sight' },
+  { day:0, idx:3, name:'果然匯 新光站前',      lat:25.046, lng:121.516, type:'food' },
+  { day:1, idx:1, name:'忻鮨壽司',             lat:25.043, lng:121.509, type:'food' },
+  { day:1, idx:2, name:'漫坑 武昌街',          lat:25.045, lng:121.507, type:'sight' },
+  { day:1, idx:3, name:'小杜麵館',             lat:25.043, lng:121.508, type:'food' },
+  { day:1, idx:4, name:'延三夜市',             lat:25.065, lng:121.512, type:'food' },
+  { day:2, idx:1, name:'猴硐貓村',             lat:25.086, lng:121.825, type:'sight' },
+  { day:2, idx:2, name:'十分老街',             lat:25.044, lng:121.767, type:'sight' },
+  { day:2, idx:3, name:'九份老街',             lat:25.108, lng:121.843, type:'sight' },
+  { day:2, idx:4, name:"[tei] by O'bond",      lat:25.038, lng:121.556, type:'food' },
+  { day:3, idx:1, name:'鼎泰豐南西店',         lat:25.053, lng:121.522, type:'food' },
+  { day:3, idx:2, name:'新北投車站',           lat:25.136, lng:121.503, type:'sight' },
+  { day:3, idx:3, name:'南豐天玥泉',           lat:25.136, lng:121.505, type:'stay' },
+  { day:3, idx:4, name:'瀧乃湯',               lat:25.137, lng:121.506, type:'sight' },
+  { day:4, idx:1, name:'西門町',               lat:25.044, lng:121.506, type:'sight' }
 ];
+const DAY_COLORS = ['#e5484d','#1a73e8','#2e7d32','#e67e22','#8e24aa'];
 
-let dayMaps = [];
-const MAP_TILE = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
-const MAP_ATTR = '&copy; Esri &copy; OpenStreetMap contributors';
+let masterMap = null, markers = [];
 
-// Google 風格 teardrop 大頭針（無黑框）
-function makePinIcon(num) {
-  const el = document.createElement('div');
-  el.className = 'sp-pin';
-  el.innerHTML = '<span class="sp-num">' + num + '</span>';
-  return L.divIcon({
-    html: el.outerHTML, className: '',
-    iconSize: [32, 42], iconAnchor: [16, 40], popupAnchor: [0, -38]
+function initMasterMap() {
+  const el = document.getElementById('master-map');
+  if (!el || typeof L === 'undefined') { if (!el) return; setTimeout(initMasterMap, 400); return; }
+
+  masterMap = L.map(el, {
+    crs: L.CRS.Simple, zoomControl: true, scrollWheelZoom: true,
+    attributionControl: false, minZoom: -2, maxZoom: 3, zoomSnap: 0.25, zoomDelta: 0.5
+  });
+  const bounds = [[0, 0], [MAP_H, MAP_W]];
+  L.imageOverlay(MAP_IMG, bounds).addTo(masterMap);
+  masterMap.fitBounds(bounds);
+
+  ALL_STOPS.forEach((stop, i) => {
+    const p = latlngToPx(stop.lat, stop.lng);
+    const color = DAY_COLORS[stop.day];
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="26" height="36" viewBox="0 0 26 36">
+      <defs><filter id="sd${i}"><feDropShadow dx="0.5" dy="1.2" stdDeviation="1" flood-opacity="0.35"/></filter></defs>
+      <path d="M13 0C5.8 0 0 5.8 0 13c0 8.5 13 23 13 23s13-14.5 13-23C26 5.8 20.2 0 13 0z" fill="${color}" filter="url(#sd${i})"/>
+      <circle cx="13" cy="10.5" r="5.5" fill="white" opacity="0.92"/>
+      <text x="13" y="14.2" text-anchor="middle" font-size="8" font-weight="900" fill="${color}" font-family="sans-serif">${stop.idx}</text>
+    </svg>`;
+    const icon = L.divIcon({ html: `<div class="hd-pin" data-si="${i}">${svg}<span class="pn-label">${stop.idx}</span></div>`, className: '', iconSize: [28, 34], iconAnchor: [14, 32] });
+    const mk = L.marker([p.y, p.x], { icon, interactive: true, zIndexOffset: 100 - i });
+    mk._si = i;
+    mk.on('click', () => focusStop(i));
+    mk.addTo(masterMap);
+    markers.push(mk);
+  });
+
+  // 路線
+  for (let d = 0; d < 5; d++) {
+    const dayStops = ALL_STOPS.filter(s => s.day === d);
+    if (dayStops.length < 2) continue;
+    L.polyline(dayStops.map(s => { const p = latlngToPx(s.lat, s.lng); return [p.y, p.x]; }), {
+      color: DAY_COLORS[d], weight: 2, opacity: 0.35, dashArray: '4 8', lineCap: 'round'
+    }).addTo(masterMap);
+  }
+
+  masterMap.on('dblclick', () => masterMap.fitBounds(bounds));
+  renderChips(-1);
+}
+
+function focusStop(index) {
+  const stop = ALL_STOPS[index];
+  const p = latlngToPx(stop.lat, stop.lng);
+  masterMap.setView([p.y, p.x], Math.max(masterMap.getZoom(), 0.5), { animate: true });
+  updateMarkerStates(index);
+  document.querySelectorAll('.sp-chip').forEach(c => c.classList.toggle('active', parseInt(c.dataset.si) === index));
+  const chip = document.querySelectorAll('.sp-chip')[index];
+  if (chip) chip.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+}
+
+function updateMarkerStates(activeIndex) {
+  markers.forEach((mk, i) => {
+    const el = mk.getElement(); if (!el) return;
+    const pin = el.querySelector('.hd-pin'); if (!pin) return;
+    pin.classList.remove('lit', 'dim');
+    if (activeIndex >= 0) {
+      pin.classList.toggle('lit', i === activeIndex);
+      if (ALL_STOPS[i].day !== ALL_STOPS[activeIndex].day) pin.classList.add('dim');
+    }
   });
 }
 
-function initRouteMaps() {
-  if (typeof L === 'undefined') { setTimeout(initRouteMaps, 500); return; }
-  document.querySelectorAll('.day-panel').forEach((panel, di) => {
-    const hero = panel.querySelector('.day-hero');
-    if (!hero || panel.querySelector('.route-map')) return;
-    const mapDiv = document.createElement('div');
-    mapDiv.className = 'route-map';
-    mapDiv.id = 'route-map-' + di;
-    mapDiv.style.cssText = 'height:260px;margin:2px auto 6px;overflow:hidden;position:relative;z-index:1;isolation:isolate';
-    panel.insertBefore(mapDiv, hero.nextSibling);
+function filterByDay(dayIndex) {
+  markers.forEach((mk, i) => {
+    const el = mk.getElement(); if (!el) return;
+    const pin = el.querySelector('.hd-pin'); if (!pin) return;
+    pin.classList.remove('lit');
+    pin.classList.toggle('dim', dayIndex >= 0 && ALL_STOPS[i].day !== dayIndex);
   });
-  setTimeout(() => {
-    DAY_COORDINATES.forEach((stops, di) => {
-      const el = document.getElementById('route-map-' + di);
-      if (!el || !stops.length || el._map) { dayMaps[di] = el && el._map; return; }
-      const m = L.map(el, { zoomControl: true, scrollWheelZoom: false })
-        .setView([stops[0].lat, stops[0].lng], 14);
-      L.tileLayer(MAP_TILE, { attribution: MAP_ATTR, maxZoom: 19 }).addTo(m);
-
-      // 路線（Google 藍、幼線）
-      if (stops.length > 1) {
-        L.polyline(stops.map(s => [s.lat, s.lng]), {
-          color: '#1a73e8', weight: 3, opacity: 0.55, dashArray: '1 9',
-          lineCap: 'round'
-        }).addTo(m);
-      }
-
-      // 大頭針 + 狀態管理
-      const pinStates = stops.map((s, i) => {
-        const mk = L.marker([s.lat, s.lng], { icon: makePinIcon(i + 1) }).addTo(m);
-        mk.bindPopup('<b class="sp-popt">' + (i + 1) + ' · ' + s.name + '</b>');
-        return { mk, s, i };
-      });
-
-      function lightPin(pinState) {
-        pinStates.forEach(p => {
-          const root = p.mk.getElement();
-          if (!root) return;
-          const el2 = root.querySelector('.sp-pin') || root;
-          el2.classList.toggle('lit', p === pinState);
-          el2.classList.toggle('dim', p !== pinState);
-        });
-      }
-      pinStates.forEach(p => {
-        p.mk.on('click', () => {
-          lightPin(p);
-          m.panTo([p.s.lat, p.s.lng]);
-        });
-      });
-
-      // 景點按鈕列（地圖下方）
-      const bar = document.createElement('div');
-      bar.className = 'sp-chips';
-      stops.forEach((s, i) => {
-        const b = document.createElement('button');
-        b.className = 'sp-chip';
-        b.type = 'button';
-        b.innerHTML = '<span class="sp-chip-num">' + (i + 1) + '</span>' + s.name;
-        b.addEventListener('click', () => {
-          lightPin(pinStates[i]);
-          m.flyTo([s.lat, s.lng], 15, { duration: 0.7 });
-          pinStates[i].mk.openPopup();
-          const r = b.getBoundingClientRect();
-          if (r) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        });
-        bar.appendChild(b);
-      });
-      el.parentNode.insertBefore(bar, el.nextSibling);
-
-      // 載入後先 fit 全日景點視野
-      setTimeout(() => {
-        if (stops.length > 1) {
-          m.fitBounds(L.latLngBounds(stops.map(s => [s.lat, s.lng])), { padding: [38, 38] });
-        }
-      }, 350);
-      dayMaps[di] = m;
-    });
-  }, 300);
+  if (dayIndex >= 0) {
+    const dayStops = ALL_STOPS.filter(s => s.day === dayIndex);
+    if (dayStops.length) {
+      const pts = dayStops.map(s => { const p = latlngToPx(s.lat, s.lng); return [p.y, p.x]; });
+      const pad = 200, ys = pts.map(p => p[0]), xs = pts.map(p => p[1]);
+      masterMap.fitBounds([[Math.max(0, Math.min(...ys) - pad), Math.max(0, Math.min(...xs) - pad)], [Math.min(MAP_H, Math.max(...ys) + pad), Math.min(MAP_W, Math.max(...xs) + pad)]]);
+    }
+  } else {
+    masterMap.fitBounds([[0, 0], [MAP_H, MAP_W]]);
+  }
+  renderChips(dayIndex);
 }
 
-function resizeMap(dayIndex) {
-  if (dayMaps[dayIndex]) setTimeout(() => dayMaps[dayIndex].invalidateSize(), 100);
+function renderChips(dayFilter) {
+  const c = document.getElementById('sp-chips'); if (!c) return;
+  const stops = dayFilter >= 0 ? ALL_STOPS.filter(s => s.day === dayFilter) : ALL_STOPS;
+  c.innerHTML = stops.map(s => {
+    const gi = ALL_STOPS.indexOf(s);
+    return `<button class="sp-chip" data-si="${gi}"><span class="sp-chip-num" style="background:${DAY_COLORS[s.day]}">${s.idx}</span><span>${s.name}</span></button>`;
+  }).join('');
+  c.querySelectorAll('.sp-chip').forEach(ch => ch.addEventListener('click', () => focusStop(parseInt(ch.dataset.si))));
 }
+
+// Hook day tabs
+document.addEventListener('click', e => {
+  const tab = e.target.closest('.day-tab');
+  if (tab) setTimeout(() => filterByDay(parseInt(tab.dataset.day)), 250);
+});
+
+function resizeMap(dayIndex) { if (masterMap) setTimeout(() => masterMap.invalidateSize(), 100); }
 
 /* ============ 3D 相片引擎 ============ */
 function initPhotoFX() {
@@ -1117,6 +1161,7 @@ const EXTRA_CSS = `
   // 3. 將靜態內容移入各頁 container
   const moveTo = (dest, el) => { if (el) dest.appendChild(el); };
   moveTo(pages.itinerary, document.querySelector('.hero'));
+  moveTo(pages.itinerary, document.querySelector('.map-section'));
   moveTo(pages.itinerary, document.querySelector('.strip'));
   moveTo(pages.itinerary, document.querySelector('.itinerary'));
   moveTo(pages.places, document.querySelector('.places'));
@@ -1136,7 +1181,7 @@ const EXTRA_CSS = `
   renderExpenses();
   renderLocations();
   highlightNextStop();
-  initRouteMaps();
+  initMasterMap();
   fxSafeInit();
 
   // 6. 導覽 + 初始頁面
