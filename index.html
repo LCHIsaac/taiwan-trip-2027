@@ -899,7 +899,151 @@ function bindExpense() {
   }
 }
 
-/* ============ 2. 行程提示 ============ */
+/* ============ 2. 行程調整工具 ============ */
+const ITINERARY_CHANGES_KEY = 'tw2027_itinerary_changes';
+
+function getChanges() {
+  try { return JSON.parse(localStorage.getItem(ITINERARY_CHANGES_KEY) || '{}'); }
+  catch(e) { return {}; }
+}
+
+function saveChanges(changes) { localStorage.setItem(ITINERARY_CHANGES_KEY, JSON.stringify(changes)); }
+
+function initItineraryTools() {
+  document.querySelectorAll('.stop-body').forEach(body => {
+    // Already injected?
+    if (body.querySelector('.it-tools')) return;
+
+    const stop = body.closest('.stop');
+    if (!stop) return;
+    const timeEl = stop.querySelector('.stop-time');
+
+    const tools = document.createElement('div');
+    tools.className = 'it-tools';
+    tools.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)';
+
+    // Skip button
+    const skipBtn = document.createElement('button');
+    skipBtn.className = 'btn btn-del';
+    skipBtn.style.cssText = 'font-size:12px!important;min-height:32px;padding:0 10px';
+    skipBtn.textContent = '⏭️ 跳過';
+    skipBtn.addEventListener('click', () => {
+      stop.classList.toggle('skipped');
+      recordChange(stop, 'skipped', stop.classList.contains('skipped'));
+    });
+
+    // Delay button
+    const delayBtn = document.createElement('button');
+    delayBtn.className = 'btn';
+    delayBtn.style.cssText = 'font-size:12px!important;min-height:32px;padding:0 10px';
+    delayBtn.textContent = '⏰ +15m';
+    delayBtn.addEventListener('click', () => {
+      if (!timeEl) return;
+      const parts = timeEl.textContent.split(':');
+      if (parts.length >= 2) {
+        let h = parseInt(parts[0]), m = parseInt(parts[1]);
+        m += 15; if (m >= 60) { h++; m -= 60; }
+        const newTime = String(h).padStart(2,'0') + ':' + String(m).padStart(2,'0');
+        const origTime = timeEl.textContent;
+        timeEl.textContent = newTime;
+        timeEl.style.color = 'var(--accent)';
+        timeEl.title = '原定 ' + origTime;
+        recordChange(stop, 'delay', { from: origTime, to: newTime });
+      }
+    });
+
+    // Note button
+    const noteBtn = document.createElement('button');
+    noteBtn.className = 'btn';
+    noteBtn.style.cssText = 'font-size:12px!important;min-height:32px;padding:0 10px';
+    noteBtn.textContent = '📝 備註';
+    noteBtn.addEventListener('click', () => {
+      const existing = stop.querySelector('.it-note');
+      if (existing) { existing.remove(); return; }
+      const div = document.createElement('div');
+      div.className = 'it-note';
+      div.style.cssText = 'margin-top:6px';
+      div.innerHTML = '<input class="it-note-input" placeholder="例如：餐廳冇位，改去附近..." style="width:100%;font-size:13px" onchange="recordChange(this.closest(\'.stop\'),\'note\',this.value)">';
+      body.appendChild(div);
+      div.querySelector('input').focus();
+    });
+
+    tools.appendChild(skipBtn);
+    tools.appendChild(delayBtn);
+    tools.appendChild(noteBtn);
+    body.appendChild(tools);
+
+    // Restore saved state
+    restoreStopState(stop);
+  });
+
+  // 加站 button per day panel
+  document.querySelectorAll('.day-panel').forEach(panel => {
+    const timeline = panel.querySelector('.timeline');
+    if (!timeline || panel.querySelector('.it-add-stop')) return;
+    const addDiv = document.createElement('div');
+    addDiv.className = 'it-add-stop';
+    addDiv.style.cssText = 'margin-top:8px;text-align:center';
+    const addBtn = document.createElement('button');
+    addBtn.className = 'btn';
+    addBtn.style.cssText = 'font-size:13px!important';
+    addBtn.textContent = '➕ 加臨時站';
+    addBtn.addEventListener('click', () => {
+      const form = document.createElement('div');
+      form.className = 'it-add-form exp-form';
+      form.style.cssText = 'margin-top:8px';
+      form.innerHTML = `
+        <input class="it-add-name" placeholder="站名（例：路邊發現嘅咖啡店）" style="font-size:14px">
+        <input class="it-add-time" placeholder="時間（例：15:30）" style="font-size:14px">
+        <div style="display:flex;gap:6px">
+          <button class="it-add-save btn primary" style="font-size:13px!important">儲存</button>
+          <button class="it-add-cancel btn" style="font-size:13px!important">取消</button>
+        </div>`;
+      addDiv.appendChild(form);
+      form.querySelector('.it-add-cancel').addEventListener('click', () => form.remove());
+      form.querySelector('.it-add-save').addEventListener('click', () => {
+        const name = form.querySelector('.it-add-name').value.trim();
+        const time = form.querySelector('.it-add-time').value.trim();
+        if (!name) return;
+        const stopDiv = document.createElement('details');
+        stopDiv.className = 'stop type-sight added-stop';
+        stopDiv.open = true;
+        stopDiv.style.cssText = 'border-style:dotted';
+        stopDiv.innerHTML = `<summary><span class="stop-num">+</span><span class="stop-main"><span class="stop-time">${time||'--:--'}</span><strong class="stop-title">${name}</strong></span><span class="stop-type">臨時</span></summary><div class="stop-body"><p class="desc">臨時加嘅站</p></div>`;
+        timeline.appendChild(stopDiv);
+        initItineraryTools(); // re-inject tools
+        form.remove();
+        const dayIdx = parseInt(panel.dataset.day);
+        recordChange(stopDiv, 'added', { name, time, day: dayIdx });
+      });
+    });
+    addDiv.appendChild(addBtn);
+    timeline.after(addDiv);
+  });
+}
+
+function recordChange(stop, type, value) {
+  const stopId = stop.id || (stop.closest('.day-panel')?.dataset.day + '-' + (stop.dataset?.stop || 'added'));
+  const changes = getChanges();
+  if (!changes[stopId]) changes[stopId] = [];
+  changes[stopId].push({ type, value, ts: new Date().toISOString() });
+  saveChanges(changes);
+}
+
+function restoreStopState(stop) {
+  const stopId = stop.id || '';
+  const changes = getChanges();
+  const entries = changes[stopId] || [];
+  entries.forEach(e => {
+    if (e.type === 'skipped' && e.value) stop.classList.add('skipped');
+    if (e.type === 'delay') {
+      const timeEl = stop.querySelector('.stop-time');
+      if (timeEl && e.value) { timeEl.textContent = e.value.to; timeEl.style.color = 'var(--accent)'; timeEl.title = '原定 ' + e.value.from; }
+    }
+  });
+}
+
+/* ============ 行程提示 ============ */
 function highlightNextStop() {
   const now = new Date();
   const nowMin = now.getHours() * 60 + now.getMinutes();
@@ -937,6 +1081,7 @@ const LOCATION_HTML = `
     <button id="loc-stop" class="btn" style="display:none">停止分享</button>
     <span id="loc-status" style="color:var(--muted)"></span>
   </div>
+  <div class="loc-map-wrap" id="loc-map"></div>
   <div class="loc-list" id="loc-list"></div>
 </section>`;
 
@@ -989,6 +1134,54 @@ function renderLocations() {
     })
     .catch(() => { list.innerHTML = '<p style="color:var(--muted)">連線失敗</p>'; });
 }
+let locMap = null, locMarkers = {};
+
+function renderLocMap(locs) {
+  const el = document.getElementById('loc-map'); if (!el) return;
+  if (!locMap) {
+    locMap = L.map(el, { zoomControl: false, scrollWheelZoom: false, attributionControl: false })
+      .setView([25.05, 121.52], 13);
+    L.tileLayer(TILE_URL, { minZoom: 10, maxZoom: 13 }).addTo(locMap);
+    const tp = locMap.getPane('tilePane');
+    if (tp) tp.style.filter = 'sepia(0.35) saturate(0.55) contrast(0.9) brightness(1.06)';
+  }
+  // Clear old markers
+  Object.values(locMarkers).forEach(m => locMap.removeLayer(m));
+  locMarkers = {};
+  const COLORS = ['#e5484d','#1a73e8','#2e7d32','#e67e22','#8e24aa'];
+  locs.forEach((l, i) => {
+    const color = COLORS[MEMBERS.indexOf(l.name) % COLORS.length] || '#c65f3a';
+    const icon = L.divIcon({
+      html: `<div style="width:16px;height:16px;border-radius:50%;background:${color};border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.3);font-size:8px;color:#fff;text-align:center;line-height:16px;font-weight:700">${l.name[0]}</div>`,
+      className: '', iconSize: [16, 16], iconAnchor: [8, 8]
+    });
+    const mk = L.marker([Number(l.lat), Number(l.lng)], { icon }).addTo(locMap);
+    mk.bindPopup(`<b>${l.name}</b><br><small>±${Math.round(l.accuracy)}m · ${l.updatedAt ? l.updatedAt.slice(11,16) : ''}</small>`);
+    locMarkers[l.name] = mk;
+  });
+  if (locs.length) locMap.fitBounds(L.latLngBounds(locs.map(l => [Number(l.lat), Number(l.lng)])).pad(0.3));
+}
+
+// Override renderLocations to also render map
+const _origRenderLocations = renderLocations;
+renderLocations = function() {
+  const list = document.getElementById('loc-list');
+  if (!list) return;
+  fetch(API_URL + '?action=locations')
+    .then(r => r.json())
+    .then(data => {
+      const locs = data.locations || [];
+      if (!locs.length) { list.innerHTML = '<p style="color:var(--muted)">暫時冇人分享位置</p>'; return; }
+      list.innerHTML = locs.map(l => `
+        <div class="loc-item">
+          <strong>${l.name}</strong>
+          <span>${Number(l.lat).toFixed(4)}, ${Number(l.lng).toFixed(4)}（±${Math.round(l.accuracy)}m）· ${l.updatedAt ? l.updatedAt.slice(11, 16) : ''}</span>
+          <a href="https://www.google.com/maps?q=${l.lat},${l.lng}" target="_blank" rel="noopener" class="btn btn-map" style="justify-self:start;text-decoration:none">開地圖</a>
+        </div>`).join('');
+      renderLocMap(locs);
+    })
+    .catch(() => { list.innerHTML = '<p style="color:var(--muted)">連線失敗</p>'; });
+};
 setInterval(renderLocations, 30000);
 
 /* ============ 4. 即時天氣（每小時，Apple 風格） ============ */
@@ -1291,6 +1484,10 @@ const EXTRA_CSS = `
 .em-input{font-size:14px;padding:8px 10px}
 .em-stays{display:grid;gap:8px;font-size:14px}
 .em-stays small{color:var(--muted)}
+/* ===== P1 itinerary tools ===== */
+.stop.skipped{opacity:.45}.stop.skipped .stop-num{background:#ccc!important}.stop.skipped .stop-title{text-decoration:line-through}
+.added-stop{border-style:dotted!important;background:#f4faf0!important}
+.loc-map-wrap{border:2px dashed var(--line);border-radius:var(--radius);overflow:hidden;margin:12px 0;height:200px}
 `;
 
 /* ============ 初始化 ============ */
@@ -1342,6 +1539,7 @@ const EXTRA_CSS = `
   initMasterMap();
   initContacts();
   initEmergency();
+  initItineraryTools();
   fxSafeInit();
 
   // 6. 導覽 + 初始頁面
@@ -1349,7 +1547,7 @@ const EXTRA_CSS = `
   const hash = (location.hash || '').replace('#', '');
   showPage(PAGES.indexOf(hash) !== -1 ? hash : 'itinerary');
   setTimeout(highlightNextStop, 120);
-  window.addEventListener('load', fxSafeInit); // 等靜態 JS 換圖完成再掃描一次
+  window.addEventListener('load', fxSafeInit);
 })();
 
 </script>
