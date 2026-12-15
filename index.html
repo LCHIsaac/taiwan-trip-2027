@@ -119,6 +119,7 @@ a{color:var(--accent2);text-decoration:none}a:active{opacity:.85}
     <a class="btn primary" href="#itinerary">查看每日行程</a>
     <div style="margin-top:10px"><a href="https://docs.google.com/spreadsheets/d/1SWsG8DyNnKN4J1Q3FpUbFFTOwiVEIzB_4OUJiSm4uWc/edit?gid=1220005265#gid=1220005265" target="_blank" rel="noopener noreferrer" style="color:var(--muted);font-size:12px;text-decoration:underline">📋 原始行程表</a></div>
     <div class="hero-dates"><strong>2027</strong><span>01.05 — 01.09</span><span class="hero-days">五天四夜</span></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0"><a href="#nearby" class="btn" style="font-size:12px!important;min-height:34px">🔍 附近搜尋</a><a href="#packing" class="btn" style="font-size:12px!important;min-height:34px">🎒 行李清單</a></div>
     <div class="howto"><strong>點樣跟住個行程行</strong>
       <ol>
         <li>撳上面日期掣揀嗰日（D1–D5）</li>
@@ -427,7 +428,7 @@ kbd{background:var(--card2);border:1px dashed var(--line);border-radius:6px;padd
 `;
 
 /* ============ 分頁路由（五頁全分離） ============ */
-const PAGES = ['itinerary', 'places', 'expenses', 'locations', 'weather', 'contacts', 'emergency'];
+const PAGES = ['itinerary', 'places', 'expenses', 'locations', 'weather', 'contacts', 'emergency', 'nearby', 'packing'];
 let currentPage = 'itinerary';
 
 function showPage(key) {
@@ -1424,6 +1425,183 @@ function loadEmergency() {
 
 function initEmergency() { loadEmergency(); }
 
+/* ============ 7. 附近搜尋 ============ */
+const NEARBY_HTML = `
+<section class="section wrap" id="nearby">
+  <div class="section-head">
+    <div><p class="eyebrow">EXPLORE NEARBY</p><h2>附近搜尋</h2></div>
+    <p>用你而家位置搵附近餐廳、商店、捷運站（需要開定位）。</p>
+  </div>
+  <div class="nearby-btns" id="nearby-btns">
+    <button class="nearby-btn" data-q="restaurant">🍜 餐廳</button>
+    <button class="nearby-btn" data-q="cafe">☕ 咖啡店</button>
+    <button class="nearby-btn" data-q="convenience">🏪 便利店</button>
+    <button class="nearby-btn" data-q="pharmacy">💊 藥妝</button>
+    <button class="nearby-btn" data-q="subway">🚇 捷運站</button>
+    <button class="nearby-btn" data-q="toilets">🚻 公廁</button>
+  </div>
+  <div class="nearby-coords" id="nearby-coords" style="display:none">
+    <span id="nearby-loc-label"></span>
+    <button id="nearby-refresh" class="btn" style="font-size:12px!important;min-height:30px">🔄 重新定位</button>
+  </div>
+  <div id="nearby-results"><p style="color:var(--muted);text-align:center;padding:30px">👆 上面揀分類，會用你而家位置搜尋</p></div>
+</section>`;
+
+let nearbyLat = null, nearbyLng = null;
+
+function searchNearby(query) {
+  if (!nearbyLat || !nearbyLng) {
+    document.getElementById('nearby-results').innerHTML = '<p style="color:#e5484d;text-align:center;padding:20px">⚠️ 請先允許定位（撳分類掣會自動要求）</p>';
+    requestNearbyLocation(() => searchNearby(query));
+    return;
+  }
+  const res = document.getElementById('nearby-results');
+  res.innerHTML = '<p style="text-align:center;padding:20px">🔍 搜尋中…</p>';
+
+  // Overpass API query
+  const tags = {
+    restaurant: 'node["amenity"="restaurant"]',
+    cafe: 'node["amenity"="cafe"]',
+    convenience: 'node["shop"="convenience"]',
+    pharmacy: 'node["amenity"="pharmacy"]',
+    subway: 'node["station"="subway"]',
+    toilets: 'node["amenity"="toilets"]'
+  };
+  const q = tags[query] || tags.restaurant;
+  const radius = 1500;
+  const overpassURL = `https://overpass-api.de/api/interpreter?data=[out:json];(${q}(around:${radius},${nearbyLat},${nearbyLng}););out 10;`;
+
+  fetch(overpassURL)
+    .then(r => r.json())
+    .then(data => {
+      const items = (data.elements || []).slice(0, 10);
+      if (!items.length) { res.innerHTML = '<p style="text-align:center;padding:20px;color:var(--muted)">附近 1.5km 搵唔到</p>'; return; }
+      res.innerHTML = items.map(p => {
+        const d = getDistance(nearbyLat, nearbyLng, p.lat, p.lon);
+        return `<div class="nearby-item">
+          <strong>${p.tags?.name || '（冇名）'}</strong>
+          <span>${d < 1000 ? Math.round(d)+'m' : (d/1000).toFixed(1)+'km'} · ${p.tags?.amenity || p.tags?.shop || p.tags?.station || ''}</span>
+          <a href="https://www.google.com/maps?q=${p.lat},${p.lon}" target="_blank" rel="noopener" class="btn btn-map" style="justify-self:start;font-size:12px!important;min-height:30px">🗺️ 導航</a>
+        </div>`;
+      }).join('');
+    })
+    .catch(() => { res.innerHTML = '<p style="color:var(--muted);text-align:center;padding:20px">連線失敗</p>'; });
+}
+
+function getDistance(lat1, lng1, lat2, lng2) {
+  const R = 6371000;
+  const dLat = (lat2 - lat1) * Math.PI / 180;
+  const dLng = (lng2 - lng1) * Math.PI / 180;
+  const a = Math.sin(dLat/2)**2 + Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLng/2)**2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+}
+
+function requestNearbyLocation(cb) {
+  document.getElementById('nearby-results').innerHTML = '<p style="text-align:center;padding:20px">📍 拎緊位置…</p>';
+  navigator.geolocation.getCurrentPosition(
+    pos => {
+      nearbyLat = pos.coords.latitude;
+      nearbyLng = pos.coords.longitude;
+      document.getElementById('nearby-coords').style.display = '';
+      document.getElementById('nearby-loc-label').textContent = '📍 ' + nearbyLat.toFixed(4) + ', ' + nearbyLng.toFixed(4) + '（±' + Math.round(pos.coords.accuracy) + 'm）';
+      if (cb) cb();
+    },
+    err => { document.getElementById('nearby-results').innerHTML = '<p style="color:#e5484d;text-align:center;padding:20px">定位失敗：' + err.message + '</p>'; },
+    { enableHighAccuracy: true, timeout: 10000 }
+  );
+}
+
+function initNearby() {
+  document.querySelectorAll('.nearby-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (!nearbyLat) requestNearbyLocation(() => searchNearby(btn.dataset.q));
+      else searchNearby(btn.dataset.q);
+    });
+  });
+  const refresh = document.getElementById('nearby-refresh');
+  if (refresh) refresh.addEventListener('click', () => requestNearbyLocation());
+}
+
+/* ============ 8. 行李清單 ============ */
+const PACKING_HTML = `
+<section class="section wrap" id="packing">
+  <div class="section-head">
+    <div><p class="eyebrow">DON'T FORGET</p><h2>行李清單</h2></div>
+    <p>✅ 剔咗 = 已執 · 自動 save 喺手機</p>
+  </div>
+  <div class="pack-progress" id="pack-progress"></div>
+  <div class="pack-cats" id="pack-cats"></div>
+</section>`;
+
+const DEFAULT_PACKING = {
+  '📋 證件': ['護照', '身份證', '機票（印/手機）', '旅遊保險單', 'Airbnb 確認', '現金（台幣+港幣）'],
+  '👕 衣物': ['內衣褲 ×5', '襪 ×5', '短袖 ×3', '長袖 ×1', '外套（1月台北 ~15°C）', '長褲 ×2', '睡衣', '舒適行路鞋'],
+  '📱 電子': ['手機 + 充電器', '尿袋（行動電源）', '轉插（台灣兩腳扁插）', '耳機', '相機'],
+  '💊 藥品': ['個人常用藥', '止痛藥', '腸胃藥', '膠布/創可貼', '蚊怕水'],
+  '🧴 雜項': ['牙刷牙膏', '毛巾', '防曬', '遮（雨傘）', '環保袋', '紙巾/濕紙巾']
+};
+
+function loadPacking() {
+  try {
+    const raw = localStorage.getItem('tw2027_packing');
+    const saved = raw ? JSON.parse(raw) : {};
+    const merged = JSON.parse(JSON.stringify(DEFAULT_PACKING));
+    for (const cat in saved) {
+      if (merged[cat]) merged[cat] = saved[cat];
+    }
+    return merged;
+  } catch(e) { return JSON.parse(JSON.stringify(DEFAULT_PACKING)); }
+}
+
+function savePacking(data) { localStorage.setItem('tw2027_packing', JSON.stringify(data)); }
+
+function renderPacking() {
+  const data = loadPacking();
+  const catsEl = document.getElementById('pack-cats');
+  const progEl = document.getElementById('pack-progress');
+  if (!catsEl) return;
+
+  let total = 0, checked = 0;
+  let html = '';
+  for (const [cat, items] of Object.entries(data)) {
+    html += `<div class="pack-cat"><h4>${cat}</h4>`;
+    items.forEach((item, i) => {
+      const isChecked = typeof item === 'object' ? item.done : false;
+      const label = typeof item === 'object' ? item.name : item;
+      total++;
+      if (isChecked) checked++;
+      html += `<label class="pack-item"><input type="checkbox" data-cat="${cat}" data-idx="${i}" ${isChecked ? 'checked' : ''}>${label}</label>`;
+    });
+    html += '</div>';
+  }
+  catsEl.innerHTML = html;
+
+  // Progress
+  const pct = total ? Math.round(checked / total * 100) : 0;
+  progEl.innerHTML = `<div style="display:flex;align-items:center;gap:10px;margin-bottom:14px">
+    <div style="flex:1;height:10px;border-radius:5px;background:var(--card2);overflow:hidden">
+      <div style="height:100%;width:${pct}%;background:var(--ok);border-radius:5px;transition:width .3s"></div>
+    </div>
+    <span style="font-size:14px;font-weight:700">${checked}/${total} (${pct}%)</span>
+  </div>`;
+
+  // Bind checkboxes
+  catsEl.querySelectorAll('input[type=checkbox]').forEach(cb => {
+    cb.addEventListener('change', () => {
+      const cat = cb.dataset.cat;
+      const idx = parseInt(cb.dataset.idx);
+      const data = loadPacking();
+      const item = data[cat][idx];
+      if (typeof item === 'string') data[cat][idx] = { name: item, done: cb.checked };
+      else item.done = cb.checked;
+      savePacking(data);
+      renderPacking();
+    });
+  });
+}
+
+function initPacking() { renderPacking(); }
+
 /* ============ 風格 CSS（追加元件） ============ */
 const EXTRA_CSS = `
 .exp-form{display:grid;gap:6px;margin-bottom:14px}
@@ -1488,6 +1666,16 @@ const EXTRA_CSS = `
 .stop.skipped{opacity:.45}.stop.skipped .stop-num{background:#ccc!important}.stop.skipped .stop-title{text-decoration:line-through}
 .added-stop{border-style:dotted!important;background:#f4faf0!important}
 .loc-map-wrap{border:2px dashed var(--line);border-radius:var(--radius);overflow:hidden;margin:12px 0;height:200px}
+/* ===== P2 nearby + packing ===== */
+.nearby-btns{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.nearby-btn{flex:0 0 auto;padding:8px 14px;border:1.5px dashed var(--line);border-radius:999px;background:var(--card);cursor:pointer;font-size:13px;font-family:var(--font)}
+.nearby-btn:active{background:var(--accent2);color:#fff}
+.nearby-item{display:grid;gap:2px;padding:10px 12px;margin-bottom:6px}
+.nearby-item span{font-size:12px;color:var(--muted)}
+.nearby-coords{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;font-size:12px;color:var(--muted)}
+.pack-cat{margin-bottom:14px}.pack-cat h4{margin:0 0 6px;font-size:1rem}
+.pack-item{display:flex;align-items:center;gap:8px;padding:6px 0;font-size:14px;cursor:pointer;border-bottom:1px dotted var(--line)}
+.pack-item input{min-height:auto;width:18px;height:18px;accent-color:var(--accent)}
 `;
 
 /* ============ 初始化 ============ */
@@ -1525,6 +1713,8 @@ const EXTRA_CSS = `
   pages.weather.innerHTML = WEATHER_HTML;
   pages.contacts.innerHTML = CONTACTS_HTML;
   pages.emergency.innerHTML = EMERGENCY_HTML;
+  pages.nearby.innerHTML = NEARBY_HTML;
+  pages.packing.innerHTML = PACKING_HTML;
 
   // 5. 綁定功能
   bindExpense();
@@ -1540,6 +1730,8 @@ const EXTRA_CSS = `
   initContacts();
   initEmergency();
   initItineraryTools();
+  initNearby();
+  initPacking();
   fxSafeInit();
 
   // 6. 導覽 + 初始頁面
