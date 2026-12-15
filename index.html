@@ -464,18 +464,9 @@ function bindNav() {
   });
 }
 
-/* ============ 靜態手繪地圖 (v11) — 單張 vintage JPEG，無 tile 載入 ============ */
-const MAP_IMG = 'map-vintage.jpg';       // 5150×1910px vintage 地圖
-const MAP_W = 5150, MAP_H = 1910;
-const LNG_MIN = 121.452, LNG_MAX = 121.894;
-const LAT_MIN = 25.013, LAT_MAX = 25.162;
-
-function latlngToPx(lat, lng) {
-  return {
-    x: (lng - LNG_MIN) / (LNG_MAX - LNG_MIN) * MAP_W,
-    y: (LAT_MAX - lat) / (LAT_MAX - LAT_MIN) * MAP_H
-  };
-}
+/* ============ 內嵌 Tile 地圖 (v12) — multi-resolution pyramid，無 tile 載入延遲 ============ */
+// 本地 tile 路徑：預先下載 OSM tiles zoom 10-13，160 files, 3.3MB
+const TILE_URL = 'tiles/{z}/{x}/{y}.png';
 
 const ALL_STOPS = [
   { day:0, idx:1, name:'昌吉街 Airbnb',       lat:25.066, lng:121.514, type:'stay' },
@@ -504,15 +495,19 @@ function initMasterMap() {
   if (!el || typeof L === 'undefined') { if (!el) return; setTimeout(initMasterMap, 400); return; }
 
   masterMap = L.map(el, {
-    crs: L.CRS.Simple, zoomControl: true, scrollWheelZoom: true,
-    attributionControl: false, minZoom: -2, maxZoom: 3, zoomSnap: 0.25, zoomDelta: 0.5
-  });
-  const bounds = [[0, 0], [MAP_H, MAP_W]];
-  L.imageOverlay(MAP_IMG, bounds).addTo(masterMap);
-  masterMap.fitBounds(bounds);
+    zoomControl: true, scrollWheelZoom: true, attributionControl: false,
+    minZoom: 10, maxZoom: 13
+  }).setView([25.06, 121.55], 11);
 
+  // Local tile layer (160 pre-downloaded tiles, no external requests)
+  L.tileLayer(TILE_URL, { minZoom: 10, maxZoom: 13 }).addTo(masterMap);
+
+  // Vintage CSS filter on tiles — 手繪紙質風格
+  const tileContainer = masterMap.getPane('tilePane');
+  if (tileContainer) tileContainer.style.filter = 'sepia(0.35) saturate(0.55) contrast(0.9) brightness(1.06)';
+
+  // SVG 水滴 markers
   ALL_STOPS.forEach((stop, i) => {
-    const p = latlngToPx(stop.lat, stop.lng);
     const color = DAY_COLORS[stop.day];
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="26" height="36" viewBox="0 0 26 36">
       <defs><filter id="sd${i}"><feDropShadow dx="0.5" dy="1.2" stdDeviation="1" flood-opacity="0.35"/></filter></defs>
@@ -521,30 +516,33 @@ function initMasterMap() {
       <text x="13" y="14.2" text-anchor="middle" font-size="8" font-weight="900" fill="${color}" font-family="sans-serif">${stop.idx}</text>
     </svg>`;
     const icon = L.divIcon({ html: `<div class="hd-pin" data-si="${i}">${svg}<span class="pn-label">${stop.idx}</span></div>`, className: '', iconSize: [28, 34], iconAnchor: [14, 32] });
-    const mk = L.marker([p.y, p.x], { icon, interactive: true, zIndexOffset: 100 - i });
+    const mk = L.marker([stop.lat, stop.lng], { icon, interactive: true, zIndexOffset: 100 - i });
     mk._si = i;
     mk.on('click', () => focusStop(i));
     mk.addTo(masterMap);
     markers.push(mk);
   });
 
-  // 路線
+  // 同日路線虛線
   for (let d = 0; d < 5; d++) {
     const dayStops = ALL_STOPS.filter(s => s.day === d);
     if (dayStops.length < 2) continue;
-    L.polyline(dayStops.map(s => { const p = latlngToPx(s.lat, s.lng); return [p.y, p.x]; }), {
+    L.polyline(dayStops.map(s => [s.lat, s.lng]), {
       color: DAY_COLORS[d], weight: 2, opacity: 0.35, dashArray: '4 8', lineCap: 'round'
     }).addTo(masterMap);
   }
 
-  masterMap.on('dblclick', () => masterMap.fitBounds(bounds));
+  // Fit all stops initially
+  const allPts = ALL_STOPS.map(s => [s.lat, s.lng]);
+  masterMap.fitBounds(L.latLngBounds(allPts).pad(0.15));
+  masterMap.on('dblclick', () => masterMap.fitBounds(L.latLngBounds(allPts).pad(0.15)));
+
   renderChips(-1);
 }
 
 function focusStop(index) {
   const stop = ALL_STOPS[index];
-  const p = latlngToPx(stop.lat, stop.lng);
-  masterMap.setView([p.y, p.x], Math.max(masterMap.getZoom(), 0.5), { animate: true });
+  masterMap.setView([stop.lat, stop.lng], Math.max(masterMap.getZoom(), 13), { animate: true });
   updateMarkerStates(index);
   document.querySelectorAll('.sp-chip').forEach(c => c.classList.toggle('active', parseInt(c.dataset.si) === index));
   const chip = document.querySelectorAll('.sp-chip')[index];
@@ -572,13 +570,9 @@ function filterByDay(dayIndex) {
   });
   if (dayIndex >= 0) {
     const dayStops = ALL_STOPS.filter(s => s.day === dayIndex);
-    if (dayStops.length) {
-      const pts = dayStops.map(s => { const p = latlngToPx(s.lat, s.lng); return [p.y, p.x]; });
-      const pad = 200, ys = pts.map(p => p[0]), xs = pts.map(p => p[1]);
-      masterMap.fitBounds([[Math.max(0, Math.min(...ys) - pad), Math.max(0, Math.min(...xs) - pad)], [Math.min(MAP_H, Math.max(...ys) + pad), Math.min(MAP_W, Math.max(...xs) + pad)]]);
-    }
+    if (dayStops.length) masterMap.fitBounds(L.latLngBounds(dayStops.map(s => [s.lat, s.lng])).pad(0.2));
   } else {
-    masterMap.fitBounds([[0, 0], [MAP_H, MAP_W]]);
+    masterMap.fitBounds(L.latLngBounds(ALL_STOPS.map(s => [s.lat, s.lng])).pad(0.15));
   }
   renderChips(dayIndex);
 }
