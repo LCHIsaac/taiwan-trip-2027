@@ -118,6 +118,8 @@
     {n:'天吉鐵板燒 延吉店', c:'food', a:'延吉街126巷', x:'啱啱過 1km 邊緣參考', g:{xinyi:1.03}, s:'邊緣參考'}
   ];
 
+  POIS.forEach(function (p, i) { p.idx = i; });
+
   /* ---------- 以下係渲染器 ---------- */
 
   var WKEY = 'tw2027_wishlist';
@@ -141,7 +143,7 @@
     return '' +
       '<div class="poi-card' + (p.q ? ' poi-q' : '') + '" data-poi="' + esc(id) + '">' +
         '<button class="poi-star' + (starred ? ' on' : '') + '" aria-label="想去">' + (starred ? '★' : '☆') + '</button>' +
-        '<div class="poi-photo">' + cat[1] + '</div>' +
+        '<div class="poi-photo"><span class="poi-emoji">' + cat[1] + '</span><img src="poi-img/' + p.idx + '.jpg" alt="" onerror="this.remove()"></div>' +
         '<div class="poi-info">' +
           '<strong class="poi-name">' + esc(p.n) + '</strong>' +
           '<span class="poi-cat">' + cat[0] + '</span>' +
@@ -180,7 +182,7 @@
     return '' +
       '<div class="poi-sheet" role="dialog" aria-label="' + esc(p.n) + '">' +
         '<button class="poi-sheet-x" aria-label="關閉">✕</button>' +
-        '<div class="poi-sheet-photo">' + cat[1] + '</div>' +
+        '<div class="poi-sheet-photo"><span class="poi-emoji">' + cat[1] + '</span><img src="poi-img/' + p.idx + '.jpg" alt="" onerror="this.remove()"></div>' +
         '<h3>' + esc(p.n) + '</h3>' +
         '<p class="poi-sheet-row">' + cat[1] + ' ' + cat[0] + ' · ' + distText(km) + (km > 0 && km < 1 ? ' · 行 ' + walkMin(km) + ' 分鐘' : '') + '</p>' +
         '<p class="poi-sheet-row">🏠 ' + esc(p.a || '—') + (p.q === 'B' ? ' <span class="poi-tag">冇門牌・見到先認</span>' : '') + '</p>' +
@@ -189,7 +191,7 @@
         (p.s ? '<p class="poi-sheet-src">出處：五朝起機群組分享 — ' + esc(p.s) + '</p>' : '') +
         '<div class="poi-sheet-btns">' +
           '<button class="btn poi-want' + (starred ? ' on' : '') + '" data-poi="' + esc(id) + '">' + (starred ? '★ 已想去' : '☆ 想去') + '</button>' +
-          (p.a && p.q !== 'B' ? '<a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(p.n + ' ' + p.a) + '">🗺 Google 地圖</a>' : '') +
+          (p.a && p.q !== 'B' ? '<a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(p.n + ' ' + p.a) + '">🧭 導航</a>' : '') +
         '</div>' +
       '</div>';
   }
