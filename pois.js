@@ -143,7 +143,7 @@
     return '' +
       '<div class="poi-card' + (p.q ? ' poi-q' : '') + '" data-poi="' + esc(id) + '">' +
         '<button class="poi-star' + (starred ? ' on' : '') + '" aria-label="想去">' + (starred ? '★' : '☆') + '</button>' +
-        '<div class="poi-photo"><span class="poi-emoji">' + cat[1] + '</span><img src="poi-img/' + p.idx + '.jpg" alt="" onerror="this.remove()"></div>' +
+        '<div class="poi-photo"><img src="poi-img/' + p.idx + '.jpg" alt="' + esc(p.n) + '" onerror="this.remove()"></div>' +
         '<div class="poi-info">' +
           '<strong class="poi-name">' + esc(p.n) + '</strong>' +
           '<span class="poi-cat">' + cat[0] + '</span>' +
@@ -182,9 +182,9 @@
     return '' +
       '<div class="poi-sheet" role="dialog" aria-label="' + esc(p.n) + '">' +
         '<button class="poi-sheet-x" aria-label="關閉">✕</button>' +
-        '<div class="poi-sheet-photo"><span class="poi-emoji">' + cat[1] + '</span><img src="poi-img/' + p.idx + '.jpg" alt="" onerror="this.remove()"></div>' +
+        '<div class="poi-sheet-photo"><img src="poi-img/' + p.idx + '.jpg" alt="' + esc(p.n) + '" onerror="this.remove()"></div>' +
         '<h3>' + esc(p.n) + '</h3>' +
-        '<p class="poi-sheet-row">' + cat[1] + ' ' + cat[0] + ' · ' + distText(km) + (km > 0 && km < 1 ? ' · 行 ' + walkMin(km) + ' 分鐘' : '') + '</p>' +
+        '<p class="poi-sheet-row">' + cat[0] + ' · ' + distText(km) + (km > 0 && km < 1 ? ' · 行 ' + walkMin(km) + ' 分鐘' : '') + '</p>' +
         '<p class="poi-sheet-row">🏠 ' + esc(p.a || '—') + (p.q === 'B' ? ' <span class="poi-tag">冇門牌・見到先認</span>' : '') + '</p>' +
         (p.lim ? '<p class="poi-sheet-row">⚠️ ' + esc(p.lim) + '</p>' : '') +
         (p.x ? '<p class="poi-sheet-row">💬 ' + esc(p.x) + '</p>' : '') +
